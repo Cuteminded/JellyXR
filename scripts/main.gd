@@ -162,9 +162,9 @@ func _clear_page(keep_browsing_return: bool = false) -> void:
 		page.remove_child(child)
 		child.queue_free()
 
-func _field(placeholder: String, secret: bool = false) -> LineEdit:
+func _field(placeholder: String, secret: bool = false, keyboard_type := VRKeyboard.FieldType.TEXT) -> LineEdit:
 	var field := Widgets.input(placeholder, page, secret)
-	field.focus_entered.connect(func(): keyboard.edit.call_deferred(field))
+	field.focus_entered.connect(func(): keyboard.edit.call_deferred(field, keyboard_type))
 	return field
 
 func _show_login() -> void:
@@ -175,7 +175,7 @@ func _show_login() -> void:
 	_clear_page()
 	shell.heading.hide()
 	Widgets.label("Connect to your Jellyfin server", page)
-	var address := _field("https://jellyfin.example.com")
+	var address := _field("https://jellyfin.example.com", false, VRKeyboard.FieldType.SERVER_ADDRESS)
 	address.text = settings.server
 	var username := _field("Username")
 	var password := _field("Password", true)
@@ -343,7 +343,7 @@ func _open_library(id: String, title: String, folder_path: Array = [], navigatio
 		else: shell.finish_content_loading())
 	library.selected.connect(_details)
 	page.add_child(library)
-	library.field.focus_entered.connect(func(): keyboard.edit.call_deferred(library.field))
+	library.field.focus_entered.connect(func(): keyboard.edit.call_deferred(library.field, VRKeyboard.FieldType.SEARCH))
 	if not libraries_loaded: _load_libraries()
 
 func _load_libraries() -> void:
@@ -416,7 +416,7 @@ func _show_person(person: Dictionary, source: DetailsView) -> void:
 	view.selected.connect(_details)
 	status.text = ""
 	page.add_child(view)
-	view.field.focus_entered.connect(func(): keyboard.edit.call_deferred(view.field))
+	view.field.focus_entered.connect(func(): keyboard.edit.call_deferred(view.field, VRKeyboard.FieldType.SEARCH))
 	view.back_button.grab_focus.call_deferred()
 
 func _remember_credit_page(view: Control) -> void:
