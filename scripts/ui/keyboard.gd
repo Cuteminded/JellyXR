@@ -16,6 +16,7 @@ const SHIFTED_SYMBOLS := {
 
 var target: LineEdit
 var editor: LineEdit
+var password_toggle: Button
 var heading: Label
 var url_shortcuts: HBoxContainer
 var submit_key: Button
@@ -40,10 +41,7 @@ func _ready() -> void:
 	body.add_theme_constant_override("separation", 14)
 	add_child(body)
 	_build_header(body)
-	editor = Widgets.input("", body)
-	editor.add_theme_font_size_override("font_size", 25)
-	editor.text_changed.connect(func(_value: String): _sync_target())
-	editor.text_submitted.connect(func(_value: String): _submit())
+	_build_editor(body)
 	_build_keys(body)
 	size = get_combined_minimum_size()
 	minimum_size_changed.connect(reset_size)
@@ -59,6 +57,30 @@ func _build_header(body: VBoxContainer) -> void:
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var close := _key(header, "Close", hide, 1.5, true)
 	close.custom_minimum_size.y = 44
+
+func _build_editor(body: VBoxContainer) -> void:
+	var row := _row(body)
+	editor = Widgets.input("", row)
+	editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	editor.add_theme_font_size_override("font_size", 25)
+	editor.text_changed.connect(func(_value: String): _sync_target())
+	editor.text_submitted.connect(func(_value: String): _submit())
+
+	password_toggle = _key(row, "", func(): _set_password_masked(not editor.secret), 1.0, true)
+	password_toggle.focus_mode = Control.FOCUS_ACCESSIBILITY
+	password_toggle.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	password_toggle.add_theme_constant_override("icon_max_width", 28)
+	password_toggle.toggle_mode = true
+	password_toggle.hide()
+	hidden.connect(func():
+		if password_toggle.visible: _set_password_masked(true))
+
+func _set_password_masked(masked: bool) -> void:
+	editor.secret = masked
+	password_toggle.set_pressed_no_signal(not masked)
+	password_toggle.icon = preload("res://assets/icons/eye.svg") if masked else preload("res://assets/icons/material/visibility_off.svg")
+	password_toggle.accessibility_name = "Show password" if masked else "Hide password"
+	password_toggle.tooltip_text = password_toggle.accessibility_name
 
 func _build_keys(body: VBoxContainer) -> void:
 	var keys := VBoxContainer.new()
@@ -174,7 +196,9 @@ func edit(field: LineEdit, field_type: FieldType = FieldType.TEXT) -> void:
 	submit_key.text = "Search" if field_type == FieldType.SEARCH else "Enter"
 	caps_lock.set_pressed_no_signal(false)
 	_set_shift(false)
-	editor.secret = field.secret
+	password_toggle.visible = field.secret
+	if field.secret: _set_password_masked(true)
+	else: editor.secret = false
 	editor.secret_character = field.secret_character
 	editor.max_length = field.max_length
 	editor.placeholder_text = field.placeholder_text if is_server_address else ""

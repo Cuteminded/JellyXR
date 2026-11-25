@@ -72,7 +72,35 @@ func run_checks() -> void:
 	click(find_key("Close"))
 	check(not keyboard.visible and submitted == "DB ", "Close dismisses the keyboard without submitting")
 	await check_backspace_repeat(username, password)
+	await check_password_visibility(username, password)
 	quit(1 if failures else 0)
+
+func check_password_visibility(username: LineEdit, password: LineEdit) -> void:
+	password.text = "example-pass"
+	keyboard.edit(password)
+	await process_frame
+	var toggle := keyboard.password_toggle
+	var show_icon := toggle.icon
+	check(toggle.is_visible_in_tree() and keyboard.editor.secret and toggle.accessibility_name == "Show password",
+		"Password entry starts masked with a Show password button")
+	keyboard.editor.caret_column = 3
+	click(toggle)
+	check(not keyboard.editor.secret and toggle.icon != show_icon and toggle.accessibility_name == "Hide password",
+		"The eye reveals the preview and switches to Hide password")
+	check(keyboard.editor.has_focus() and keyboard.editor.caret_column == 3 and password.secret
+		and password.text == "example-pass", "Toggling preserves the caret, password and original field masking")
+	click(toggle)
+	check(keyboard.editor.secret and toggle.icon == show_icon, "Clicking the eye again masks the preview")
+
+	click(toggle)
+	click(find_key("Close"))
+	check(keyboard.editor.secret, "Closing the keyboard masks the preview again")
+	keyboard.edit(password)
+	await process_frame
+	check(keyboard.editor.secret and not toggle.button_pressed, "Reopening the password field starts masked")
+	keyboard.edit(username)
+	await process_frame
+	check(not toggle.is_visible_in_tree() and not keyboard.editor.secret, "The eye is hidden for ordinary text fields")
 
 func check_backspace_repeat(username: LineEdit, password: LineEdit) -> void:
 	username.text = "abcdefghijklmnopqrstuvwxyz"
