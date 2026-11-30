@@ -43,6 +43,10 @@ func run_checks() -> void:
 	overlay.timeline.slider.grab_focus()
 	await process_frame
 	check(overlay.tooltip.text.is_empty(), "Focusing the playback timeline does not show a tooltip")
+	var forward_button: Button = overlay.controls_row.get_child(3)
+	forward_button.grab_focus()
+	await process_frame
+	check(overlay.tooltip.text == "Forward 10 seconds", "Focusing the forward button shows its seek duration")
 	pointer.cancel()
 	var actions: Array[String] = []
 	overlay.action.connect(func(value: String): actions.append(value))
@@ -128,7 +132,7 @@ func run_checks() -> void:
 	for control in row.get_children():
 		if not control is Button: continue
 		check(control.icon != null and "assets/icons/material/" in control.icon.resource_path, "Every player button loads a Material Symbols SVG")
-	check(row.get_child(2).icon.resource_path.ends_with("replay_10.svg") and row.get_child(3).icon.resource_path.ends_with("forward_30.svg"), "Skip controls use symbols containing their durations")
+	check(row.get_child(2).icon.resource_path.ends_with("replay_10.svg") and forward_button.icon.resource_path.ends_with("forward_10.svg"), "Skip controls use symbols containing their durations")
 	overlay.queue_free()
 	await process_frame
 	print("Player tooltip checks: ", "PASS" if failures == 0 else str(failures) + " failures")

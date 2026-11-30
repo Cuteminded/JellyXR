@@ -10,7 +10,7 @@ const ACTIONS := {
 	"library": "Library",
 	"pause": "Play / pause",
 	"back": "Back 10 seconds",
-	"forward": "Forward 30 seconds",
+	"forward": "Forward 10 seconds",
 	"recenter": "Recenter",
 	"move_screen": "Move screen (hold)"
 }

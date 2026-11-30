@@ -154,7 +154,7 @@ func run_checks() -> void:
 	check(Rect2(Vector2.ZERO, Vector2(1536, 960)).encloses(popup_rect), "The first popup opening fits inside the VR viewport")
 	check(is_equal_approx(popup_rect.size.y, controls.editor.panel.get_combined_minimum_size().y), "The first popup opening fits its contents without excess height")
 	check(controls.action_buttons["back"].text == "Back 10 seconds")
-	check(controls.action_buttons["forward"].text == "Forward 30 seconds")
+	check(controls.action_buttons["forward"].text == "Forward 10 seconds")
 	app.queue_free()
 	await process_frame
 	await check_diagram_models()
@@ -169,7 +169,7 @@ func check_seek_shortcuts(app: Node) -> void:
 	app.player_overlay.hide()
 	app.world._controller_button_pressed("grip_click", &"left_hand")
 	app.world._controller_button_pressed("grip_click", &"right_hand")
-	check(video.seek_targets == [35000, 65000], "Controller shortcuts seek back 10 seconds and forward 30 seconds")
+	check(video.seek_targets == [35000, 45000], "Controller shortcuts seek back and forward by 10 seconds")
 	check(not app.player_overlay.visible, "Seeking with a controller keeps the playback controls hidden")
 	app.seeking = true
 	app.world._controller_button_pressed("grip_click", &"right_hand")
@@ -180,7 +180,11 @@ func check_seek_shortcuts(app: Node) -> void:
 	app.playing = false
 	app.world._controller_button_pressed("grip_click", &"right_hand")
 	app.playing = true
-	check(video.seek_targets == [35000, 65000], "Controller shortcuts ignore pending seeks, photos, and inactive playback")
+	check(video.seek_targets == [35000, 45000], "Controller shortcuts ignore pending seeks, photos, and inactive playback")
+	app.player_overlay.show()
+	var forward_button: Button = app.player_overlay.controls_row.get_child(3)
+	forward_button.pressed.emit()
+	check(video.seek_targets == [35000, 45000, 55000], "The playback bar also seeks forward by 10 seconds")
 
 func check_diagram_models() -> void:
 	var generic: ControllerDiagramModel = load("res://assets/controllers/generic.tres")

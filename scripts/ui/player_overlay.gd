@@ -103,7 +103,7 @@ func _build_controls(parent: Control) -> void:
 	pause_button = _add_control("Pause", "pause", "pause", row)
 	stop_button = _add_control("Stop", "stop", "stop", row)
 	_add_control("Back 10 seconds", "back", "replay_10", row)
-	_add_control("Forward 30 seconds", "forward", "forward_30", row)
+	_add_control("Forward 10 seconds", "forward", "forward_10", row)
 	controls_spacer = row.add_spacer(false)
 	_add_control("Library", "library", "video_library", row)
 	for entry in [["Audio", "audio", "volume_up"], ["Subtitles", "subtitles", "subtitles"], ["Screen mode", "screen_mode", "tv"], ["Statistics for nerds", "statistics", "statistics"]]:

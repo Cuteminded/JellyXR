@@ -58,7 +58,7 @@ Press **Y** on the left controller to open or close settings.
 | Play / Pause | Pause the video or continue watching. |
 | Stop | Stop the video and return to your library. |
 | Back 10 seconds | Go back a little to watch something again. |
-| Forward 30 seconds | Skip ahead. |
+| Forward 10 seconds | Skip ahead. |
 | Time bar | Choose a different point in the video. |
 | Settings | Change the screen, background, or playback quality. |
 | Audio and subtitles | Choose a language, turn subtitles on or off, and adjust how they look. |
