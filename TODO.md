@@ -24,8 +24,9 @@ Implementation does not mean a feature has been tested on every headset.
 ## Libraries and discovery
 
 - [ ] Filter by watched status, genre, year, or other metadata.
-- [ ] Browse collections.
 - [ ] Show recommendations and similar titles.
+- [ ] Change Library sort order.
+- [x] Browse collections.
 - [x] Open actor or crew pages and browse their other titles.
 - [x] Add, remove, and browse favourites.
 - [x] Browse movies, series, and video items with posters and backdrops.

@@ -8,6 +8,7 @@ var has_more := false
 var search := ""
 var library_id := ""
 var folder_mode := false
+var collection_mode := false
 var busy := false
 
 func capture(library: LibraryView, selected: Dictionary) -> void:
@@ -24,6 +25,7 @@ func capture(library: LibraryView, selected: Dictionary) -> void:
 	search = library.search
 	library_id = library.parent_id()
 	folder_mode = library.folder_mode
+	collection_mode = library.collection_mode
 
 func can_next() -> bool:
 	return index + 1 < items.size() or has_more
@@ -32,12 +34,12 @@ func step(direction: int, api: JellyfinClient) -> Dictionary:
 	if busy or index + direction < 0: return {}
 	busy = true
 	while direction > 0 and index + 1 >= items.size() and has_more:
-		var result := await api.folder_items(search, offset, library_id) if folder_mode else await api.library(search, offset, library_id)
+		var result := await _fetch_page(api)
 		if not result.ok:
 			busy = false
 			return {"error": result.error}
 		var page: Array = result.data.get("Items", [])
-		offset += page.size()
+		offset = int(result.data.get("NextStartIndex", offset + page.size()))
 		has_more = not page.is_empty() and offset < int(result.data.get("TotalRecordCount", offset))
 		for item in page:
 			if item.get("Type", "") == "Photo": items.append(item)
@@ -45,3 +47,8 @@ func step(direction: int, api: JellyfinClient) -> Dictionary:
 	if index + direction >= items.size(): return {}
 	index += direction
 	return {"item": items[index]}
+
+func _fetch_page(api: JellyfinClient) -> Dictionary:
+	if collection_mode: return await api.collection_items(search, offset, library_id, true)
+	if folder_mode: return await api.folder_items(search, offset, library_id)
+	return await api.library(search, offset, library_id)

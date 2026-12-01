@@ -26,15 +26,18 @@ func run_checks() -> void:
 	items.append({"Id": "missing", "Name": "Mixed library"})
 	items.append({"Id": "null", "Name": "Mixed with null type", "CollectionType": null})
 	shell.set_libraries(items)
-	assert(shell.buttons.size() == 8, "Supported video, photo and untyped mixed libraries are shown")
-	for id in ["movies", "tvshows", "homevideos", "musicvideos", "photos", "mixed", "missing", "null"]:
+	assert(shell.buttons.size() == 9, "Supported video, photo, collection and untyped mixed libraries are shown")
+	for id in ["movies", "tvshows", "homevideos", "musicvideos", "photos", "mixed", "boxsets", "missing", "null"]:
 		assert(shell.buttons.has(id))
 		assert(shell.buttons[id].icon != null, "Each library has a leading icon")
 		assert("assets/icons/material/" in shell.buttons[id].icon.resource_path, "Each library uses a Material Symbols icon")
+	assert(shell.buttons["boxsets"].icon.resource_path.ends_with("/stacks.svg"), "Collections has its own icon")
 	var selected: Array = []
 	shell.navigate.connect(func(id: String, title: String): selected.append([id, title]))
 	shell.buttons["movies"].pressed.emit()
 	assert(selected == [["movies", "Movies"]], "Library navigation preserves the server ID and title")
+	shell.buttons["boxsets"].pressed.emit()
+	assert(selected.back() == ["boxsets", "Boxsets"], "The collections library uses the server ID and title")
 	if "--capture" in OS.get_cmdline_user_args():
 		await process_frame
 		await RenderingServer.frame_post_draw

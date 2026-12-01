@@ -8,7 +8,9 @@ var artwork: ArtworkLoader
 func _ready() -> void:
 	custom_minimum_size = Vector2(210, 352)
 	tooltip_text = item.get("Name", "Untitled")
+	var is_collection: bool = item.get("Type") == "BoxSet"
 	if LibraryView.is_folder(item): accessibility_name = tooltip_text + ", folder"
+	if is_collection: accessibility_name = tooltip_text + ", collection"
 	pressed.connect(func(): chosen.emit(item))
 	add_theme_stylebox_override("normal", Widgets.surface(Color("151e2e"), 14, 0))
 	var body := VBoxContainer.new()
@@ -27,7 +29,7 @@ func _ready() -> void:
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if LibraryView.is_folder(item): return
+	if LibraryView.is_folder(item) or is_collection: return
 	var user_data: Dictionary = item.get("UserData", {}) if item.get("UserData") else {}
 	var detail := DetailsMetadata.year(item)
 	if item.get("Type", "") == "Photo": detail = ""

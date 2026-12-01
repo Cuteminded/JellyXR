@@ -186,7 +186,7 @@ static func collection_type(item: Dictionary) -> String:
 	return str(value).to_lower() if value != null else ""
 
 static func supports_library_type(library_type: String) -> bool:
-	return library_type in ["", "mixed", "movies", "tvshows", "homevideos", "photos", "musicvideos"]
+	return library_type in ["", "mixed", "movies", "tvshows", "homevideos", "photos", "musicvideos", "boxsets"]
 
 func refresh_library_visibility(settings: JellyXRSettings) -> void:
 	if library_empty_message == null: return
@@ -211,6 +211,7 @@ func _library_icon(library_type: String) -> Texture2D:
 		"movies": return preload("res://assets/icons/material/movie.svg")
 		"tvshows": return preload("res://assets/icons/material/tv.svg")
 		"homevideos": return preload("res://assets/icons/material/videocam.svg")
+		"boxsets": return preload("res://assets/icons/material/stacks.svg")
 	return preload("res://assets/icons/material/video_library.svg")
 
 func select(id: String, title: String) -> void:

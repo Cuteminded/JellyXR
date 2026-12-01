@@ -452,6 +452,14 @@ func check_library_preferences(shell: UiShell, view: SettingsView, fixture: Fixt
 	cancel.pressed = true
 	root.push_input(cancel)
 	check(not popup.visible and edit.has_focus(), "Escape closes the popup and restores focus to Edit.")
+	var collections := [{"Id": "sets", "Name": "Collections", "CollectionType": "boxsets"}]
+	shell.set_libraries(collections, fixture)
+	view.set_library_results({"ok": true, "data": {"Items": collections}})
+	view.library_list.get_child(0).get_child(1).pressed.emit()
+	check(popup.visible and not popup.fallback.visible and popup.hide_switch.has_focus(), "Collection settings open with sidebar controls focused.")
+	popup.hide_switch.button_pressed = true
+	check(not shell.buttons["sets"].visible, "The Collections library can be hidden from the sidebar.")
+	popup.dismiss()
 
 func capture(filename: String) -> void:
 	await create_timer(0.2).timeout

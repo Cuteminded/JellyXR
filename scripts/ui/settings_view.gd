@@ -212,11 +212,11 @@ func set_library_results(result: Dictionary) -> void:
 	for item in result.data.get("Items", []):
 		var id := str(item.get("Id", ""))
 		if id.is_empty(): continue
-		var supported := UiShell.supports_library_type(UiShell.collection_type(item))
-		_add_library_row(id, str(item.get("Name", "Library")), supported)
+		_add_library_row(id, str(item.get("Name", "Library")), UiShell.collection_type(item))
 	if library_list.get_child_count() == 0: _hint("No libraries available.", library_list)
 
-func _add_library_row(id: String, title: String, supported: bool) -> void:
+func _add_library_row(id: String, title: String, library_type: String) -> void:
+	var supported := UiShell.supports_library_type(library_type)
 	if library_list.get_child_count() > 0:
 		var divider := HSeparator.new()
 		var line := StyleBoxLine.new()
@@ -248,7 +248,7 @@ func _add_library_row(id: String, title: String, supported: bool) -> void:
 	edit.disabled = not supported
 	if supported:
 		edit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		edit.pressed.connect(library_popup.edit.bind(id, title, edit))
+		edit.pressed.connect(library_popup.edit.bind(id, title, edit, library_type == "boxsets"))
 	_style_control(edit)
 	row.add_child(edit)
 

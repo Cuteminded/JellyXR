@@ -9,6 +9,7 @@ var panel: PanelContainer
 var scroll: ScrollContainer
 var body: VBoxContainer
 var heading: Label
+var fallback: VBoxContainer
 var screen_mode: PlayerScreenMode
 var hide_switch: CheckButton
 var reset: Button
@@ -53,7 +54,7 @@ func _ready() -> void:
 	hide()
 
 func _build_fallback(body: VBoxContainer) -> void:
-	var fallback := VBoxContainer.new()
+	fallback = VBoxContainer.new()
 	fallback.add_theme_constant_override("separation", 10)
 	body.add_child(fallback)
 	Widgets.label("3D fallback", fallback, 22)
@@ -92,15 +93,17 @@ func _build_actions(body: VBoxContainer) -> void:
 	done = Widgets.button("Done", dismiss, actions)
 	PlayerQuickAccess.style_button(done)
 
-func edit(id: String, title: String, button: Button) -> void:
+func edit(id: String, title: String, button: Button, sidebar_only: bool) -> void:
 	library_id = id
 	opener = button
 	heading.text = title
 	save_error.hide()
-	_refresh()
+	fallback.visible = not sidebar_only
 	show()
+	_refresh()
 	scroll.scroll_vertical = 0
-	screen_mode.projection_buttons[settings.library_preferences(id).projection].grab_focus()
+	if sidebar_only: hide_switch.grab_focus()
+	else: screen_mode.projection_buttons[settings.library_preferences(id).projection].grab_focus()
 
 func dismiss() -> void:
 	if not visible: return
@@ -139,7 +142,7 @@ func _refresh() -> void:
 	screen_mode.refresh()
 	hide_switch.set_pressed_no_signal(preferences.hidden)
 	reset.disabled = preferences == JellyXRSettings.LIBRARY_DEFAULTS
-	var buttons := panel.find_children("*", "BaseButton", true, false).filter(func(button: BaseButton): return not button.disabled)
+	var buttons := panel.find_children("*", "BaseButton", true, false).filter(func(button: BaseButton): return not button.disabled and button.is_visible_in_tree())
 	for index in range(buttons.size()):
 		var button: BaseButton = buttons[index]
 		button.focus_previous = button.get_path_to(buttons[posmod(index - 1, buttons.size())])

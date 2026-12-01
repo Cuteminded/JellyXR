@@ -11,6 +11,7 @@ var library_name := "Home"
 var favourites_only := false
 var show_hero := true
 var folder_mode := false
+var collection_mode := false
 var folder_path: Array = []
 var folder_navigation: HBoxContainer
 var up_button: Button
@@ -38,12 +39,12 @@ func _ready() -> void:
 	artwork = ArtworkLoader.new()
 	artwork.api = api
 	add_child(artwork)
-	if folder_mode:
+	if folder_mode or collection_mode:
 		folder_navigation = HBoxContainer.new()
 		folder_navigation.add_theme_constant_override("separation", 18)
 		add_child(folder_navigation)
 		up_button = Widgets.button("Up", go_up, folder_navigation)
-		up_button.tooltip_text = "Go to parent folder"
+		up_button.tooltip_text = "Go to the previous collection list" if collection_mode else "Go to parent folder"
 		path_label = Widgets.label("", folder_navigation, 22)
 		path_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		path_label.clip_text = true
@@ -78,7 +79,7 @@ static func is_folder(item: Dictionary) -> bool:
 	return item.get("Type", "") in ["Folder", "PhotoAlbum"]
 
 func _chosen(item: Dictionary) -> void:
-	if folder_mode and is_folder(item):
+	if (folder_mode and is_folder(item)) or (collection_mode and item.get("Type") == "BoxSet"):
 		save_navigation_state()
 		folder_path.append(item)
 		folder_changed.emit(folder_path.duplicate(true))
@@ -107,7 +108,7 @@ func _restore_location() -> void:
 	refresh(field.text, saved)
 
 func _update_path() -> void:
-	if not folder_mode: return
+	if not folder_mode and not collection_mode: return
 	folder_navigation.visible = not folder_path.is_empty()
 	up_button.disabled = folder_path.is_empty()
 	var names := PackedStringArray([library_name])
@@ -160,7 +161,7 @@ func _more(current: int) -> void:
 		return
 	var items: Array = result.data.get("Items", [])
 	if offset == 0:
-		if show_hero and not favourites_only and not folder_mode and search.is_empty() and items.any(func(item: Dictionary): return item.get("Type", "") != "Photo"):
+		if show_hero and not favourites_only and not folder_mode and not collection_mode and search.is_empty() and items.any(func(item: Dictionary): return item.get("Type", "") != "Photo"):
 			var hero := LibraryHero.new()
 			hero.item = _choose_hero(items.filter(func(item: Dictionary): return item.get("Type", "") != "Photo"))
 			hero.artwork = artwork
@@ -168,14 +169,19 @@ func _more(current: int) -> void:
 			content.add_child(hero)
 			content.move_child(hero, 0)
 		var title := "Recently Added" if library_id.is_empty() else folder_name()
+		if collection_mode: title = ""
 		if not search.is_empty(): title = "Search results"
 		if not title.is_empty(): Widgets.label(title, content, 28)
 	_cards(items)
 	if offset == 0 and restore_scroll < 0: loading_changed.emit(false)
-	offset += items.size()
-	var noun := "items" if folder_mode else "titles"
+	offset = int(result.data.get("NextStartIndex", offset + items.size()))
+	var noun := "items" if folder_mode or collection_mode else "titles"
+	if collection_mode and folder_path.is_empty(): noun = "collections"
 	var empty := "No favourites yet." if favourites_only and search.is_empty() else "No matching %s." % noun
-	status.emit("%d %s loaded" % [offset, noun] if offset > 0 else empty)
+	if collection_mode and search.is_empty():
+		empty = "No collections yet." if folder_path.is_empty() else "No supported items in this collection."
+	var loaded_count := grid.get_child_count()
+	status.emit("%d %s loaded" % [loaded_count, noun] if loaded_count > 0 else empty)
 	has_more = not items.is_empty() and offset < int(result.data.get("TotalRecordCount", offset))
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -196,6 +202,7 @@ func _more(current: int) -> void:
 
 func _fetch_page() -> Dictionary:
 	if favourites_only: return await api.favourites(search, offset)
+	if collection_mode: return await api.collection_items(search, offset, parent_id(), not folder_path.is_empty())
 	if folder_mode: return await api.folder_items(search, offset, parent_id())
 	return await api.library(search, offset, library_id)
 

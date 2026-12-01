@@ -323,7 +323,9 @@ func _open_library(id: String, title: String, folder_path: Array = [], navigatio
 	library.library_id = id
 	library.library_name = title
 	library.favourites_only = id == UiShell.FAVOURITES_ID
-	library.folder_mode = shell.library_types.get(id, "") in ["homevideos", "musicvideos", "photos"]
+	var library_type: String = shell.library_types.get(id, "")
+	library.collection_mode = library_type == "boxsets"
+	library.folder_mode = library_type in ["homevideos", "musicvideos", "photos"]
 	library_folder_path = folder_path.duplicate(true)
 	library.folder_path = library_folder_path.duplicate(true)
 	library.navigation_states = library_navigation_states.duplicate(true)

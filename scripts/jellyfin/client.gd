@@ -2,6 +2,7 @@ class_name JellyfinClient
 extends Node
 
 const HeadsetName = preload("res://scripts/vr/headset_name.gd")
+const COLLECTION_MEMBER_TYPES := ["BoxSet", "Movie", "Series", "Episode", "Video", "MusicVideo", "Photo"]
 
 var server := ""
 var token := ""
@@ -123,6 +124,37 @@ func folder_items(search: String = "", offset: int = 0, parent_id: String = "") 
 	if not search.is_empty(): values["SearchTerm"] = search
 	if values["SortBy"] == "Random": return await _random_library(values, offset)
 	return await request("/Items" + query(values))
+
+func collection_items(search: String, offset: int, parent_id: String, inside_collection: bool) -> Dictionary:
+	if inside_collection: return await _collection_members(search, offset, parent_id)
+	var values := {
+		"UserId": user_id, "ParentId": parent_id, "Recursive": "true", "IncludeItemTypes": "BoxSet",
+		"Fields": "Overview,UserData", "Limit": 25, "StartIndex": offset,
+		"SortBy": library_sort_by, "SortOrder": library_sort_order,
+	}
+	if not search.is_empty(): values["SearchTerm"] = search
+	if library_sort_by == "Random": return await _random_library(values, offset)
+	return await request("/Items" + query(values))
+
+func _collection_members(search: String, offset: int, collection_id: String) -> Dictionary:
+	var values := {
+		"UserId": user_id, "ParentId": collection_id, "Recursive": "false",
+		"Fields": "Overview,UserData", "Limit": 25, "StartIndex": offset, "CollapseBoxSetItems": "false",
+	}
+	var matches: Array = []
+	var total := offset + 1
+	# Jellyfin 10.11 pages linked members before applying item type filters.
+	while offset < total and matches.is_empty():
+		values.StartIndex = offset
+		var result := await request("/Items" + query(values))
+		if not result.ok: return result
+		var members: Array = result.data.get("Items", [])
+		offset += members.size()
+		total = int(result.data.get("TotalRecordCount", offset))
+		if members.is_empty(): break
+		matches = members.filter(func(item: Dictionary):
+			return item.get("Type") in COLLECTION_MEMBER_TYPES and (search.is_empty() or str(item.get("Name", "")).containsn(search)))
+	return {"ok": true, "data": {"Items": matches, "TotalRecordCount": total, "NextStartIndex": offset}}
 
 func _random_library(values: Dictionary, offset: int) -> Dictionary:
 	var key := JSON.stringify([server, user_id, values.get("ParentId", ""), values.get("SearchTerm", ""), values.get("Recursive", ""), values.get("IncludeItemTypes", "")])
