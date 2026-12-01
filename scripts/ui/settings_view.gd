@@ -142,7 +142,7 @@ func _card(parent: VBoxContainer, title: String = "") -> VBoxContainer:
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 12)
 	panel.add_child(body)
-	if not title.is_empty(): Widgets.label(title, body, 22)
+	if not title.is_empty(): Widgets.label(title, body, 26)
 	return body
 
 func _style_control(control: Button) -> void:

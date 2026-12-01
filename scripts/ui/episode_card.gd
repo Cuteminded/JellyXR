@@ -47,7 +47,7 @@ func _ready() -> void:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 12)
 	row.add_child(text)
-	title_label = _label(DetailsMetadata.title(item, media_label.capitalize()), text, 26)
+	title_label = _label(DetailsMetadata.title(item, media_label.capitalize()), text, 28)
 	var facts := DetailsMetadata.facts(item)
 	if not category.is_empty(): facts.push_front(category)
 	var user: Dictionary = item.get("UserData", {}) if item.get("UserData") else {}

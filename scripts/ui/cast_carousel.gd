@@ -73,7 +73,7 @@ func _add_person(person: Dictionary) -> void:
 	portrait.accessibility_name = "Portrait of " + str(person.Name)
 	frame.add_child(portrait)
 	artwork.fetch_person(portrait, person)
-	_caption(str(person.Name), card, 22)
+	_caption(str(person.Name), card, 24)
 	var role := str(person.get("Role") if person.get("Role") else person.get("Type", ""))
 	if not role.is_empty():
 		_caption(role, card, 20).add_theme_color_override("font_color", Color("b0bbce"))

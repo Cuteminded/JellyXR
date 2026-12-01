@@ -41,8 +41,9 @@ func _ready() -> void:
 	body.add_theme_constant_override("separation", 14)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(body)
-	heading = Widgets.label("", body, 26)
+	heading = Widgets.label("", body, 28)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(HSeparator.new())
 	_build_fallback(body)
 	_build_sidebar_visibility(body)
 	_build_actions(body)

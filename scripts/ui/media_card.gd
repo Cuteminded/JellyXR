@@ -6,14 +6,14 @@ var item: Dictionary
 var artwork: ArtworkLoader
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(210, 332)
+	custom_minimum_size = Vector2(210, 352)
 	tooltip_text = item.get("Name", "Untitled")
 	if LibraryView.is_folder(item): accessibility_name = tooltip_text + ", folder"
 	pressed.connect(func(): chosen.emit(item))
 	add_theme_stylebox_override("normal", Widgets.surface(Color("151e2e"), 14, 0))
 	var body := VBoxContainer.new()
 	body.position = Vector2(8, 8)
-	body.size = Vector2(194, 312)
+	body.size = custom_minimum_size - body.position * 2
 	body.add_theme_constant_override("separation", 8)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(body)
@@ -23,7 +23,7 @@ func _ready() -> void:
 	image_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(image_frame)
 	_add_artwork(image_frame)
-	var title := Widgets.label(item.get("Name", "Untitled"), body, 20)
+	var title := Widgets.label(item.get("Name", "Untitled"), body, 22)
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
