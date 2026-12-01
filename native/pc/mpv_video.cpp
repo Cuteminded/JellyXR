@@ -8,12 +8,31 @@
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <algorithm>
 #include <chrono>
+#ifdef __linux__
+#include <fstream>
+#include <limits>
+#endif
 
 using namespace godot;
 
 static uint64_t playback_time_ms() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+static int64_t available_ram() {
+#ifdef __linux__
+    std::ifstream meminfo("/proc/meminfo");
+    for (std::string key; meminfo >> key;) {
+        if (key == "MemAvailable:") {
+            int64_t kib;
+            if (meminfo >> kib) return kib * 1024;
+            break;
+        }
+        meminfo.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    }
+#endif
+    return OS::get_singleton()->get_memory_info().get("free", -1);
 }
 
 static bool hardware_opengl_available() {
@@ -26,7 +45,7 @@ static bool hardware_opengl_available() {
 }
 
 void JellyXRMpv::_bind_methods() {
-    ClassDB::bind_method(D_METHOD("open_video", "url", "authorization", "start_ms"), &JellyXRMpv::open_video);
+    ClassDB::bind_method(D_METHOD("open_video", "url", "authorization", "start_ms", "bitrate"), &JellyXRMpv::open_video, DEFVAL(0));
     ClassDB::bind_method(D_METHOD("set_paused", "paused"), &JellyXRMpv::set_paused);
     ClassDB::bind_method(D_METHOD("set_volume", "level"), &JellyXRMpv::set_volume);
     ClassDB::bind_method(D_METHOD("seek_to", "milliseconds"), &JellyXRMpv::seek_to);
@@ -57,17 +76,25 @@ String JellyXRMpv::initialize(int64_t start_ms) {
     last_diagnostics_time = playback_time_ms();
     player = mpv_create();
     if (!player) return "Could not create the PC video decoder.";
+    const int64_t buffer_budget = PlaybackBuffer::memory_budget(available_ram());
     const bool use_opengl = !software_only &&
         OS::get_singleton()->get_environment("JELLYXR_PC_RENDERER") != "software" && hardware_opengl_available();
     if (!software_only && OS::get_singleton()->get_environment("JELLYXR_PC_RENDERER") != "software" &&
             DisplayServer::get_singleton()->get_name() != "headless" &&
             RenderingServer::get_singleton()->get_current_rendering_driver_name() == "vulkan") {
         vulkan_renderer.instantiate();
-        if (vulkan_renderer->start(current_url, current_authorization, start_ms) < 0) {
+        if (vulkan_renderer->start(current_url, current_authorization, start_ms, buffer_budget, current_bitrate) < 0) {
             vulkan_renderer->stop();
             vulkan_renderer.unref();
         }
     }
+    const bool separate_audio = vulkan_renderer.is_valid() && vulkan_renderer->has_audio();
+    mpv_buffer = PlaybackBuffer::for_stream(separate_audio ? PlaybackBuffer::audio_budget(buffer_budget) : buffer_budget,
+        separate_audio ? 0 : current_bitrate);
+    if (separate_audio) mpv_buffer.ahead_ms = vulkan_renderer->read_ahead_target_ms();
+    const auto cache_seconds = String::num_int64(mpv_buffer.ahead_ms / 1000).utf8();
+    const auto ahead_bytes = String::num_int64(mpv_buffer.ahead_bytes).utf8();
+    const auto back_bytes = String::num_int64(mpv_buffer.back_bytes).utf8();
     const char *options[][2] = {
         {"config", "no"}, {"terminal", "no"}, {"load-scripts", "no"},
         {"ytdl", "no"}, {"input-default-bindings", "no"}, {"input-vo-keyboard", "no"},
@@ -75,15 +102,15 @@ String JellyXRMpv::initialize(int64_t start_ms) {
         {"hwdec", use_opengl ? "auto" : "auto-copy"}, {"osd-level", "0"},
         {"sid", "no"}, {"sub-auto", "no"}, {"audio-file-auto", "no"}, {"keep-open", "no"},
         {"idle", "yes"}, {"tls-verify", "yes"},
-        {"cache", "yes"}, {"cache-secs", "30"}, {"demuxer-max-bytes", "256MiB"},
-        {"demuxer-max-back-bytes", "96MiB"},
+        {"cache", "yes"}, {"cache-secs", cache_seconds.get_data()}, {"demuxer-max-bytes", ahead_bytes.get_data()},
+        {"demuxer-max-back-bytes", back_bytes.get_data()},
         {"user-agent", JELLYXR_STREAM_USER_AGENT}
     };
     for (const auto &option : options) {
         int error = mpv_set_option_string(player, option[0], option[1]);
         if (error < 0) return String("PC decoder option failed: ") + option[0] + ".";
     }
-    if (vulkan_renderer.is_valid() && vulkan_renderer->has_audio()) {
+    if (separate_audio) {
         int error = mpv_set_option_string(player, "vid", "no");
         if (error < 0) return "Could not configure the Vulkan playback clock.";
     }
@@ -110,10 +137,11 @@ String JellyXRMpv::initialize(int64_t start_ms) {
     return "";
 }
 
-String JellyXRMpv::open_video(String url, String authorization, int64_t start_ms) {
+String JellyXRMpv::open_video(String url, String authorization, int64_t start_ms, int64_t bitrate) {
     shutdown();
     current_url = url;
     current_authorization = authorization;
+    current_bitrate = bitrate;
     String error = initialize(start_ms);
     if (!error.is_empty()) {
         shutdown();
@@ -215,6 +243,9 @@ Dictionary JellyXRMpv::playback_diagnostics() const {
     values["renderer"] = rendering_backend();
     values["version"] = "vulkan-paced-yuv-2";
     values["audio_position_ms"] = position;
+    values["mpv_read_ahead_target_ms"] = mpv_buffer.ahead_ms;
+    values["mpv_read_ahead_limit_bytes"] = int64_t(mpv_buffer.ahead_bytes);
+    values["mpv_back_buffer_limit_bytes"] = int64_t(mpv_buffer.back_bytes);
     if (vulkan_renderer.is_valid()) {
         values["video_position_ms"] = vulkan_renderer->timestamp_ms();
         values["video_buffering"] = video_buffering;
@@ -256,7 +287,7 @@ void JellyXRMpv::fallback_to_software() {
     int64_t resume_at = position;
     bool was_paused = paused;
     software_only = true;
-    String error = open_video(url, authorization, resume_at);
+    String error = open_video(url, authorization, resume_at, current_bitrate);
     if (!error.is_empty()) { emit_signal("failed", error); return; }
     if (was_paused) set_paused(true);
 }

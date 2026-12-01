@@ -7,9 +7,11 @@ class PreviewVideo extends AndroidVideo:
 class FixtureBridge extends RefCounted:
 	var ready := true
 	var opened: Array[String] = []
+	var opened_bitrate := 0
 
-	func open_video(_texture_id: int, url: String, _authorization: String, _start_ms: int) -> void:
+	func open_video(_texture_id: int, url: String, _authorization: String, _start_ms: int, bitrate: int) -> void:
 		opened.append(url)
+		opened_bitrate = bitrate
 		ready = false
 
 	func stop_video() -> void:
@@ -52,7 +54,9 @@ func make_screen() -> void:
 	quad.size = Vector2(2.0, 2.0)
 	mesh.mesh = quad
 	var shader := Shader.new()
-	shader.code = FileAccess.get_file_as_string("res://shaders/video.gdshader").replace("samplerExternalOES", "sampler2D")
+	var code := FileAccess.get_file_as_string("res://shaders/video.gdshader").replace("samplerExternalOES", "sampler2D")
+	var filter := FileAccess.get_file_as_string("res://shaders/video_minification.gdshaderinc")
+	shader.code = code.replace('#include "video_minification.gdshaderinc"', filter)
 	material = ShaderMaterial.new()
 	material.shader = shader
 	mesh.material_override = material
@@ -91,11 +95,14 @@ func run_check() -> void:
 	await RenderingServer.frame_post_draw
 	await process_frame
 	if not require(bridge.opened.size() == calls_before, "Stopping cancels an open waiting for the render frame"): return
+	video.stream_bitrate = 8000000
 	video.open("outdated", "", 0)
+	video.stream_bitrate = 12000000
 	video.open("latest", "", 0)
 	await RenderingServer.frame_post_draw
 	await process_frame
 	if not require(bridge.opened.size() == calls_before + 1 and bridge.opened.back() == "latest", "Rapid switching opens only the latest requested video"): return
+	if not require(bridge.opened_bitrate == 12000000, "The Android player gets the latest stream bitrate"): return
 	video.stop()
 	video.queue_free()
 	screen.queue_free()

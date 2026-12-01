@@ -130,6 +130,16 @@ func open(selected: Dictionary, transcode: bool = false, continuing: bool = fals
 		if not is_hls(): start_ms = 0
 	stream_ready.emit(url, source, start_ms)
 
+func stream_bitrate(url: String) -> int:
+	if method == "Transcode":
+		var bitrate := 0
+		for pair in url.get_slice("?", 1).split("&", false):
+			if pair.get_slice("=", 0).to_lower() in ["videobitrate", "audiobitrate"]:
+				bitrate += maxi(0, int(pair.get_slice("=", 1).uri_decode()))
+		return bitrate
+	var bitrate := int(str(source.get("Bitrate", 0)))
+	return bitrate if bitrate > 0 else maxi(0, int(str(_source_video(source).get("BitRate", 0))))
+
 func is_hls() -> bool:
 	if method == "DirectPlay": return false
 	var protocol := str(source.get("TranscodingSubProtocol", "")).to_lower()

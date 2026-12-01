@@ -8,6 +8,7 @@ signal size_changed(width: int, height: int)
 signal volume_changed(level: float, muted: bool)
 
 var bridge: Object
+var stream_bitrate := 0
 var paused := false
 var volume := 1.0
 var muted := false

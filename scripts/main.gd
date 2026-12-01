@@ -620,6 +620,7 @@ func _play_stream(url: String, source: Dictionary, start_ms: int) -> void:
 	playing = true
 	if not seeking and not keep_menu_open: _show_playback()
 	_update_timeline()
+	video.stream_bitrate = session.stream_bitrate(url)
 	await video.open(url, api.authorization(), start_ms)
 
 func _video_prepared() -> void:
@@ -658,7 +659,7 @@ func _player_action(action: String) -> void:
 			session.report("Progress", video.paused)
 			_update_timeline()
 		"back": _skip(-10000)
-		"forward": _skip(30000)
+		"forward": _skip(10000)
 		"skip_segment": _skip_segment()
 		"stop": _stop()
 		"subtitles": _show_tracks("Subtitle")

@@ -22,7 +22,7 @@ class FixtureClient extends JellyfinClient:
 	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, body: Dictionary = {}) -> Dictionary:
 		bodies.append(body)
 		if not sources.is_empty(): return {"ok": true, "data": {"MediaSources": sources, "PlaySessionId": "versions"}}
-		return {"ok": true, "data": {"MediaSources": [{"Id": "fixture-source", "SupportsDirectPlay": direct, "TranscodingUrl": transcode_path}]}}
+		return {"ok": true, "data": {"MediaSources": [{"Id": "fixture-source", "SupportsDirectPlay": direct, "TranscodingUrl": transcode_path, "Bitrate": 24000000}]}}
 
 func _initialize() -> void:
 	call_deferred("run_checks")
@@ -39,9 +39,12 @@ func run_checks() -> void:
 	await session.open({"Id": "fixture", "UserData": {"PlaybackPositionTicks": 300000000}})
 	assert(session.method == "DirectPlay" and streams[0][1] == 30000, "Compatible titles keep direct playback and the resume position")
 	assert("Static=true" in streams[0][0], "Direct playback uses the original file")
+	assert(session.stream_bitrate(streams[0][0]) == 24000000, "Direct playback uses the selected source bitrate")
 	api.direct = false
+	api.transcode_path = "/Videos/fixture/master.m3u8?VideoBitrate=8000000&AudioBitrate=192000"
 	await session.open({"Id": "fixture"}, true)
 	assert(session.method == "Transcode" and streams[1][1] == 30000, "HLS resumes at the absolute position in the decoder")
+	assert(session.stream_bitrate(streams[1][0]) == 8192000, "Transcoding uses the output bitrate for buffer sizing")
 	assert(not api.bodies[1].EnableDirectPlay and api.bodies[1].DeviceProfile.DirectPlayProfiles.is_empty(), "Recovery requests conversion instead of the failed direct stream")
 	var automatic_profile := session._device_profile(false)
 	assert(automatic_profile.MaxStreamingBitrate == 80000000, "Direct playback retains its original bitrate budget")

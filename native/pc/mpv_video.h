@@ -14,7 +14,7 @@ class JellyXRMpv : public godot::Node {
 
 public:
     ~JellyXRMpv();
-    godot::String open_video(godot::String url, godot::String authorization, int64_t start_ms);
+    godot::String open_video(godot::String url, godot::String authorization, int64_t start_ms, int64_t bitrate = 0);
     void set_paused(bool paused);
     void set_volume(double level);
     void seek_to(int64_t milliseconds);
@@ -69,6 +69,8 @@ private:
     bool software_only = false;
     godot::String current_url;
     godot::String current_authorization;
+    int64_t current_bitrate = 0;
+    PlaybackBuffer mpv_buffer = PlaybackBuffer::for_stream(PlaybackBuffer::default_budget, 0);
     PlaybackWatchdog watchdog;
     PlaybackClock audio_clock;
 };

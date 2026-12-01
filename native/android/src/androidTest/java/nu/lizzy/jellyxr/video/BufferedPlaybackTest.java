@@ -17,6 +17,18 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public final class BufferedPlaybackTest {
+    @Test public void adaptsBufferToAvailableMemoryAndBitrate() {
+        int mib = 1024 * 1024;
+        PlaybackBuffer low = PlaybackBuffer.forMemory(256L * mib, 0, 8_000_000);
+        PlaybackBuffer ample = PlaybackBuffer.forMemory(256L * mib, 1024L * mib, 8_000_000);
+        PlaybackBuffer highBitrate = PlaybackBuffer.forMemory(256L * mib, 1024L * mib, 80_000_000);
+        assertEquals(32 * mib, low.targetBytes);
+        assertEquals(30000, low.aheadMs);
+        assertEquals(45000, ample.aheadMs);
+        assertEquals(25000, ample.backMs);
+        assertTrue(highBitrate.backMs < ample.backMs);
+    }
+
     @Test public void buffersPausesSeeksAndCompletes() throws Exception {
         checkPlayback("asset:///playback.mp4");
         checkPlayback("asset:///stream.m3u8");
@@ -36,7 +48,7 @@ public final class BufferedPlaybackTest {
         }, new Handler(Looper.getMainLooper()));
         try {
             onMain(() -> playback.set(new BufferedPlayback(
-                InstrumentationRegistry.getInstrumentation().getContext(), output.getSurface(), url, "", 0, 1.0f,
+                InstrumentationRegistry.getInstrumentation().getContext(), output.getSurface(), url, "", 0, 0, 1.0f,
                 new BufferedPlayback.Listener() {
                     public void ready() {
                         bufferedAtStart.set(playback.get().bufferedPosition());

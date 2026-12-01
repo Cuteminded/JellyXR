@@ -19,7 +19,7 @@ func open(url: String, authorization: String, start_ms: int) -> void:
 	_initialize_bridge()
 	_apply_volume()
 	paused = false
-	var error: String = bridge.open_video(url, authorization, start_ms)
+	var error: String = bridge.open_video(url, authorization, start_ms, stream_bitrate)
 	if not error.is_empty(): failed.emit(error)
 
 func _initialize_bridge() -> void:

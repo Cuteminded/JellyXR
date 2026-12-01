@@ -4,7 +4,7 @@ class VolumeBridge extends RefCounted:
 	var level := 1.0
 	var opened_levels: Array[float] = []
 	func set_volume(value: float) -> void: level = value
-	func open_video(_url: String, _authorization: String, _start_ms: int) -> String:
+	func open_video(_url: String, _authorization: String, _start_ms: int, _bitrate: int) -> String:
 		opened_levels.append(level)
 		return ""
 

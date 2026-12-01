@@ -16,7 +16,7 @@
 class RenderVulkan : public godot::RefCounted {
     GDCLASS(RenderVulkan, godot::RefCounted)
 public:
-    int start(godot::String url, godot::String authorization, int64_t start_ms);
+    int start(godot::String url, godot::String authorization, int64_t start_ms, int64_t buffer_budget, int64_t bitrate);
     void stop();
     void set_clock(int64_t milliseconds) { decoder.set_clock(milliseconds); }
     void seek(int64_t milliseconds);
@@ -30,6 +30,7 @@ public:
     int height() const { return presented_size.y > 0 ? presented_size.y : decoder.height(); }
     int64_t duration_ms() const { return decoder.duration_ms(); }
     bool ended() const { return decoder.ended(); }
+    int64_t read_ahead_target_ms() const { return decoder.read_ahead_target_ms(); }
     bool read_ahead_ready() const { return decoder.read_ahead_ready(); }
     godot::Dictionary diagnostics() const;
     godot::Dictionary shader_parameters() const { return presented_parameters; }

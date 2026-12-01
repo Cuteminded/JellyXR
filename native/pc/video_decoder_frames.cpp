@@ -162,6 +162,10 @@ godot::Dictionary VideoDecoder::diagnostics() const {
     values["decode_error"] = decode_error.load();
     values["decoded_timestamp_ms"] = decoded_timestamp.load();
     values["read_ahead_ms"] = buffered_ms.load();
+    values["read_ahead_target_ms"] = buffer.ahead_ms;
+    values["back_buffer_target_ms"] = buffer.back_ms;
+    values["read_ahead_limit_bytes"] = int64_t(buffer.ahead_bytes);
+    values["back_buffer_limit_bytes"] = int64_t(buffer.back_bytes);
     values["buffered_seeks"] = buffered_seeks.load();
     values["read_ahead_mb"] = double(buffered_bytes.load()) / 1048576.0;
     values["read_mb"] = double(read_bytes.load()) / 1048576.0;

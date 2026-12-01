@@ -26,7 +26,7 @@ void VideoDecoder::trim_packet_history() {
     const int64_t end = packet_decode_timestamp(packets[next_packet - 1].packet);
     size_t trim_count = 0;
     if (end != AV_NOPTS_VALUE) {
-        const int64_t cutoff = end - av_rescale_q(back_buffer_ms, AVRational{1, 1000}, stream_time_base);
+        const int64_t cutoff = end - av_rescale_q(buffer.back_ms, AVRational{1, 1000}, stream_time_base);
         for (size_t index = 0; index < next_packet; ++index) {
             const auto *packet = packets[index].packet;
             const int64_t timestamp = packet_decode_timestamp(packet);
@@ -35,7 +35,7 @@ void VideoDecoder::trim_packet_history() {
             if (packet->flags & AV_PKT_FLAG_KEY) trim_count = index;
         }
     }
-    while (next_packet && (trim_count || history_bytes > max_history_bytes || next_packet > max_buffer_packets)) {
+    while (next_packet && (trim_count || history_bytes > buffer.back_bytes || next_packet > buffer.packet_limit)) {
         auto &entry = packets.front();
         if (entry.packet) history_bytes -= entry.packet->size;
         av_packet_free(&entry.packet);
@@ -125,7 +125,7 @@ void VideoDecoder::read_loop() {
             std::unique_lock<std::mutex> lock(mutex);
             wake.wait(lock, [this] {
                 return stopping || seek_target >= 0 || (!reader_ended &&
-                    buffered_packets < max_buffer_packets && buffered_bytes < max_buffer_bytes && buffered_ms < max_buffer_ms);
+                    buffered_packets < buffer.packet_limit && buffered_bytes < buffer.ahead_bytes && buffered_ms < buffer.ahead_ms);
             });
             if (stopping) break;
             target = seek_target;

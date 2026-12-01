@@ -1,6 +1,7 @@
 #pragma once
 
 #include "video_plane.h"
+#include "playback_buffer.h"
 
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -64,7 +65,8 @@ struct VideoPlanes {
 class VideoDecoder {
 public:
     ~VideoDecoder();
-    int start(const std::string &url, const std::string &authorization, int64_t start_ms);
+    int start(const std::string &url, const std::string &authorization, int64_t start_ms,
+        int64_t buffer_budget, int64_t bitrate);
     void stop();
     void set_clock(int64_t milliseconds);
     void seek(int64_t milliseconds);
@@ -77,8 +79,9 @@ public:
     int height() const { return source_height; }
     int64_t duration_ms() const { return duration; }
     bool ended() const { return end_of_stream; }
+    int64_t read_ahead_target_ms() const { return buffer.ahead_ms; }
     bool read_ahead_ready() const {
-        return reader_ended || buffered_ms >= 1000 || buffered_bytes >= max_buffer_bytes || buffered_packets >= max_buffer_packets;
+        return reader_ended || buffered_ms >= 1000 || buffered_bytes >= buffer.ahead_bytes || buffered_packets >= buffer.packet_limit;
     }
     godot::Dictionary diagnostics() const;
     void set_frame_callback(void (*callback)(void *), void *owner) { frame_callback = callback; frame_owner = owner; }
@@ -96,11 +99,7 @@ public:
     uint64_t current_generation() const { return generation; }
 
 private:
-    static constexpr int64_t max_buffer_ms = 30000;
-    static constexpr uint64_t max_buffer_bytes = 256 * 1048576;
-    static constexpr size_t max_buffer_packets = 4096;
-    static constexpr int64_t back_buffer_ms = 15000;
-    static constexpr uint64_t max_history_bytes = 96 * 1048576;
+    PlaybackBuffer buffer = PlaybackBuffer::for_stream(PlaybackBuffer::default_budget, 0);
     static int interrupt(void *owner);
     void configure_hardware(const struct AVCodec *decoder);
 #ifdef __linux__
@@ -111,7 +110,7 @@ private:
 #ifdef _WIN32
     bool configure_windows_hardware(const struct AVCodec *decoder);
 #endif
-    int open(const std::string &url, const std::string &authorization);
+    int open(const std::string &url, const std::string &authorization, int64_t buffer_budget, int64_t bitrate);
     int read_geometry();
     void decode_loop();
     void read_loop();

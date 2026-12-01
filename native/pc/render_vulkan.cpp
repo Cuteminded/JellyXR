@@ -67,11 +67,11 @@ void RenderVulkan::drain_v4l2_copies() {
 }
 #endif
 
-int RenderVulkan::start(String url, String authorization, int64_t start_ms) {
+int RenderVulkan::start(String url, String authorization, int64_t start_ms, int64_t buffer_budget, int64_t bitrate) {
     run_sync(&RenderVulkan::initialize_on_render_thread);
     if (render_error < 0) return render_error;
     decoder.set_frame_callback(wakeup, this);
-    int result = decoder.start(url.utf8().get_data(), authorization.utf8().get_data(), start_ms);
+    int result = decoder.start(url.utf8().get_data(), authorization.utf8().get_data(), start_ms, buffer_budget, bitrate);
     return result < 0 ? MPV_ERROR_LOADING_FAILED : 0;
 }
 

@@ -68,7 +68,7 @@ int VideoDecoder::interrupt(void *owner) {
     return self->stopping || self->seek_interrupt || (deadline && av_gettime_relative() > deadline);
 }
 
-int VideoDecoder::open(const std::string &url, const std::string &authorization) {
+int VideoDecoder::open(const std::string &url, const std::string &authorization, int64_t buffer_budget, int64_t bitrate) {
     input = avformat_alloc_context();
     if (!input) return AVERROR(ENOMEM);
     input->interrupt_callback = {interrupt, this};
@@ -91,6 +91,9 @@ int VideoDecoder::open(const std::string &url, const std::string &authorization)
     stream_index = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
     if (stream_index < 0) return stream_index;
     audio = av_find_best_stream(input, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0) >= 0;
+    const int64_t video_bitrate = input->streams[stream_index]->codecpar->bit_rate;
+    buffer = PlaybackBuffer::for_stream(buffer_budget - (audio ? PlaybackBuffer::audio_budget(buffer_budget) : 0),
+        video_bitrate > 0 ? video_bitrate : bitrate);
     const AVCodec *software_decoder = decoder;
     const AVCodec *hardware_decoder = decoder;
     if (input->streams[stream_index]->codecpar->codec_id == AV_CODEC_ID_AV1) {
@@ -193,7 +196,8 @@ int VideoDecoder::read_geometry() {
     return 0;
 }
 
-int VideoDecoder::start(const std::string &url, const std::string &authorization, int64_t start_ms) {
+int VideoDecoder::start(const std::string &url, const std::string &authorization, int64_t start_ms,
+        int64_t buffer_budget, int64_t bitrate) {
     stop();
     stopping = false;
     v4l2_open_rejected = false;
@@ -228,8 +232,8 @@ int VideoDecoder::start(const std::string &url, const std::string &authorization
     rotation = 0;
     std::promise<int> initialized;
     auto result = initialized.get_future();
-    worker = std::thread([this, url, authorization, ready = std::move(initialized)]() mutable {
-        int error = open(url, authorization);
+    worker = std::thread([this, url, authorization, buffer_budget, bitrate, ready = std::move(initialized)]() mutable {
+        int error = open(url, authorization, buffer_budget, bitrate);
         ready.set_value(error);
         if (error >= 0) {
             reader = std::thread(&VideoDecoder::read_loop, this);

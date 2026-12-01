@@ -102,7 +102,7 @@ func open(url: String, authorization: String, start_ms: int) -> void:
 	await RenderingServer.frame_post_draw
 	if opening != playback_generation: return
 	_apply_volume()
-	bridge.open_video(texture.get_external_texture_id(), url, authorization, start_ms)
+	bridge.open_video(texture.get_external_texture_id(), url, authorization, start_ms, mini(stream_bitrate, 2147483647))
 	stream_open = true
 	paused = false
 

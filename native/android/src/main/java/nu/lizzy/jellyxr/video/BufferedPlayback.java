@@ -32,15 +32,11 @@ final class BufferedPlayback {
     private boolean failed;
 
     BufferedPlayback(Context context, Surface surface, String url, String authorization,
-                     int startMs, float volume, Listener listener) {
+                     int startMs, long bitrate, float volume, Listener listener) {
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
             .setUserAgent("jellyXR")
             .setDefaultRequestProperties(Collections.singletonMap("Authorization", authorization));
-        DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15000, 30000, 6000, 6000)
-            .setBackBuffer(15000, true)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build();
+        DefaultLoadControl loadControl = PlaybackBuffer.loadControl(context, bitrate);
         player = new ExoPlayer.Builder(context)
             .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(context, http)))
             .setLoadControl(loadControl)

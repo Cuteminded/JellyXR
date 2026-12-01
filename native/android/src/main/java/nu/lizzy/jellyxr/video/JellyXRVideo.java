@@ -71,7 +71,7 @@ public final class JellyXRVideo extends GodotPlugin {
         return result;
     }
 
-    @UsedByGodot public void open_video(int textureId, String url, String authorization, int startMs) {
+    @UsedByGodot public void open_video(int textureId, String url, String authorization, int startMs, int bitrate) {
         int opening = generation.incrementAndGet();
         main.post(() -> {
             if (opening != generation.get()) return;
@@ -90,17 +90,17 @@ public final class JellyXRVideo extends GodotPlugin {
                 surface = new Surface(texture);
                 Surface output = surface;
                 main.post(() -> {
-                    if (opening == generation.get()) prepare(output, url, authorization, startMs, opening);
+                    if (opening == generation.get()) prepare(output, url, authorization, startMs, bitrate, opening);
                 });
             });
         });
     }
 
-    private void prepare(Surface output, String url, String authorization, int startMs, int opening) {
+    private void prepare(Surface output, String url, String authorization, int startMs, int bitrate, int opening) {
         try {
             buffering = true;
             watchdog.reset(SystemClock.elapsedRealtime());
-            player = new BufferedPlayback(getContext(), output, url, authorization, startMs, volume,
+            player = new BufferedPlayback(getContext(), output, url, authorization, startMs, bitrate, volume,
                 new BufferedPlayback.Listener() {
                     private boolean current() { return opening == generation.get(); }
 
