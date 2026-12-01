@@ -228,7 +228,7 @@ func _cards(items: Array, horizontal: bool = false) -> void:
 	if horizontal:
 		var row_scroll := ScrollContainer.new()
 		row_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		row_scroll.custom_minimum_size.y = 352
+		row_scroll.custom_minimum_size.y = MediaCard.CARD_HEIGHT
 		content.add_child(row_scroll)
 		holder = HBoxContainer.new()
 		holder.add_theme_constant_override("separation", 18)

@@ -2,26 +2,33 @@ class_name MediaCard
 extends Button
 
 signal chosen(item: Dictionary)
+
+const POSTER_SIZE := Vector2(194, 291)
+const CARD_HEIGHT := 389
+const CARD_PADDING := 8
+const CARD_RADIUS := 14
+
 var item: Dictionary
 var artwork: ArtworkLoader
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(210, 352)
+	custom_minimum_size = Vector2(POSTER_SIZE.x + CARD_PADDING * 2, CARD_HEIGHT)
 	tooltip_text = item.get("Name", "Untitled")
 	var is_collection: bool = item.get("Type") == "BoxSet"
 	if LibraryView.is_folder(item): accessibility_name = tooltip_text + ", folder"
 	if is_collection: accessibility_name = tooltip_text + ", collection"
 	pressed.connect(func(): chosen.emit(item))
-	add_theme_stylebox_override("normal", Widgets.surface(Color("151e2e"), 14, 0))
+	add_theme_stylebox_override("normal", Widgets.surface(Color("151e2e"), CARD_RADIUS))
 	var body := VBoxContainer.new()
-	body.position = Vector2(8, 8)
+	body.position = Vector2(CARD_PADDING, CARD_PADDING)
 	body.size = custom_minimum_size - body.position * 2
 	body.add_theme_constant_override("separation", 8)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(body)
 	var image_frame := PanelContainer.new()
-	image_frame.custom_minimum_size = Vector2(194, 254)
-	image_frame.add_theme_stylebox_override("panel", Widgets.surface(Color("25334a"), 8))
+	image_frame.custom_minimum_size = POSTER_SIZE
+	image_frame.add_theme_stylebox_override("panel", Widgets.surface(Color("25334a"), CARD_RADIUS - CARD_PADDING))
+	image_frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	image_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(image_frame)
 	_add_artwork(image_frame)
