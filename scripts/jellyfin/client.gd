@@ -157,6 +157,17 @@ func _random_library(values: Dictionary, offset: int) -> Dictionary:
 func views() -> Dictionary:
 	return await request("/UserViews" + query({"UserId": user_id, "IncludeHidden": "false"}))
 
+func ancestors(id: String) -> Dictionary:
+	return await request("/Items/%s/Ancestors" % id.uri_encode() + query({"UserId": user_id}))
+
+func library_contains(library_id: String, item_id: String) -> bool:
+	var result := await request("/Items" + query({
+		"UserId": user_id, "ParentId": library_id, "Ids": item_id,
+		"Recursive": "true", "Limit": 1, "EnableImages": "false", "EnableUserData": "false"
+	}))
+	if not result.ok: return false
+	return result.data.get("Items", []).any(func(item: Dictionary): return item.get("Id") == item_id)
+
 func resume_items() -> Dictionary:
 	return await request("/Users/%s/Items/Resume" % user_id + query({"Limit": 12, "MediaTypes": "Video", "Fields": "Overview,UserData"}))
 

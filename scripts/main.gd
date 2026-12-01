@@ -15,6 +15,7 @@ var viewport: SubViewport
 var shell: UiShell
 var libraries_loaded := false
 var library_generation := 0
+var library_results: Dictionary = {}
 var library_folder_path: Array = []
 var library_navigation_states: Dictionary = {}
 var page_generation := 0
@@ -352,14 +353,22 @@ func _load_libraries() -> void:
 	var generation := library_generation
 	shell.clear_libraries()
 	Widgets.label("Loading...", shell.libraries, 17)
+	_set_library_results({})
 	var result := await api.views()
 	if generation != library_generation: return
 	if result.ok:
-		shell.set_libraries(result.data.get("Items", []))
+		shell.set_libraries(result.data.get("Items", []), settings)
 	else:
 		shell.clear_libraries()
 		Widgets.label("Could not load libraries", shell.libraries, 17)
 		Widgets.button("Retry libraries", _load_libraries, shell.libraries).add_theme_font_size_override("font_size", 17)
+	_set_library_results(result)
+
+func _set_library_results(result: Dictionary) -> void:
+	library_results = result
+	session.library_views = result.get("data", {}).get("Items", []) if result.get("ok", false) else []
+	for child in page.get_children():
+		if child is SettingsView: child.set_library_results(result)
 
 func _details(item: Dictionary, season: Dictionary = {}) -> void:
 	var person_page: LibraryView
@@ -607,10 +616,7 @@ func _play_stream(url: String, source: Dictionary, start_ms: int) -> void:
 	var keep_menu_open := playing and panel.visible
 	decoder_ready = false
 	decoder_size = Vector2i.ZERO
-	if not seeking and not stereo_overridden: mode = Stereo.detect(source)
-	if not seeking and not projection_overridden:
-		projection_mode = VideoProjection.detect(source)
-		world.set_panoramic(projection_mode != VideoProjection.Mode.SCREEN, VideoProjection.horizontal_angle(projection_mode))
+	if not seeking: _apply_video_presentation(source)
 	for stream in source.get("MediaStreams", []):
 		if stream.get("Type", "") == "Video":
 			video_size = Vector2i(int(stream.get("Width", 1920)), int(stream.get("Height", 1080)))
@@ -622,6 +628,18 @@ func _play_stream(url: String, source: Dictionary, start_ms: int) -> void:
 	_update_timeline()
 	video.stream_bitrate = session.stream_bitrate(url)
 	await video.open(url, api.authorization(), start_ms)
+
+func _apply_video_presentation(source: Dictionary) -> void:
+	var stereo := Stereo.detected_mode(source)
+	var projection := VideoProjection.detect(source)
+	if stereo < 0 and projection == VideoProjection.Mode.SCREEN:
+		var preferences := settings.library_preferences(session.library_id)
+		stereo = preferences.stereo
+		projection = preferences.projection
+	if not stereo_overridden: mode = stereo as Stereo.Mode if stereo >= 0 else Stereo.Mode.MONO
+	if not projection_overridden:
+		projection_mode = projection
+		world.set_panoramic(projection_mode != VideoProjection.Mode.SCREEN, VideoProjection.horizontal_angle(projection_mode))
 
 func _video_prepared() -> void:
 	decoder_ready = true
@@ -716,6 +734,9 @@ func _screen_settings() -> void:
 	var view := SettingsView.new()
 	view.navigation_host = shell.settings_navigation
 	view.settings = settings
+	view.library_results = library_results
+	view.library_changed.connect(shell.refresh_library_visibility.bind(settings))
+	view.retry_libraries_requested.connect(_load_libraries)
 	view.original_playback_available = not (playing and session.burn_subtitles)
 	view.playback_changed.connect(_playback_settings_changed)
 	view.api = api
@@ -1021,6 +1042,7 @@ func _exit_app() -> void:
 func _sign_out() -> void:
 	library_generation += 1
 	libraries_loaded = false
+	_set_library_results({})
 	shell.selected_id = ""
 	quick_generation += 1
 	await _stop(false)

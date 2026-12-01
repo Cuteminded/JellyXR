@@ -25,6 +25,7 @@ var signed_in := false
 var settings_mode := false
 var buttons: Dictionary = {}
 var library_types: Dictionary = {}
+var library_empty_message: Label
 var rail_background: StyleBoxFlat
 var main_background: StyleBoxFlat
 var main_content: VBoxContainer
@@ -133,7 +134,7 @@ func set_signed_in(value: bool) -> void:
 
 func set_settings_mode(enabled: bool) -> void:
 	settings_mode = enabled
-	home.text = "Library" if enabled else "Home"
+	home.text = "Back to library" if enabled else "Home"
 	home.icon = preload("res://assets/icons/material/video_library.svg") if enabled else preload("res://assets/icons/material/home.svg")
 	libraries.visible = not enabled
 	favourites.visible = not enabled
@@ -155,16 +156,18 @@ func _home_pressed() -> void:
 func clear_libraries() -> void:
 	buttons.clear()
 	library_types.clear()
+	library_empty_message = null
 	for child in libraries.get_children():
 		libraries.remove_child(child)
 		child.queue_free()
 
-func set_libraries(items: Array) -> void:
+func set_libraries(items: Array, settings: JellyXRSettings = null) -> void:
 	clear_libraries()
 	for item in items:
-		var library_type := str(item.get("CollectionType") if item.get("CollectionType") != null else "").to_lower()
-		if library_type not in ["", "mixed", "movies", "tvshows", "homevideos", "photos", "musicvideos"]: continue
+		var library_type := collection_type(item)
+		if not supports_library_type(library_type): continue
 		var id := str(item.get("Id", ""))
+		if id.is_empty(): continue
 		var title := str(item.get("Name", "Library"))
 		var button := Widgets.button(title, func(): navigate.emit(id, title), libraries)
 		button.custom_minimum_size.x = 0
@@ -173,10 +176,27 @@ func set_libraries(items: Array) -> void:
 		_style_navigation_button(button, _library_icon(library_type))
 		buttons[id] = button
 		library_types[id] = library_type
-	if buttons.is_empty():
-		var empty := Widgets.label("No supported libraries", libraries, 17)
-		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	library_empty_message = Widgets.label("", libraries, 17)
+	library_empty_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	refresh_library_visibility(settings)
 	select(selected_id, heading.text)
+
+static func collection_type(item: Dictionary) -> String:
+	var value: Variant = item.get("CollectionType")
+	return str(value).to_lower() if value != null else ""
+
+static func supports_library_type(library_type: String) -> bool:
+	return library_type in ["", "mixed", "movies", "tvshows", "homevideos", "photos", "musicvideos"]
+
+func refresh_library_visibility(settings: JellyXRSettings) -> void:
+	if library_empty_message == null: return
+	var any_visible := false
+	for id in buttons:
+		var button: Button = buttons[id]
+		button.visible = settings == null or not settings.library_preferences(id).hidden
+		any_visible = any_visible or button.visible
+	library_empty_message.text = "No supported libraries" if buttons.is_empty() else "All libraries are hidden"
+	library_empty_message.visible = not any_visible
 
 func _style_navigation_button(button: Button, icon: Texture2D) -> void:
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT

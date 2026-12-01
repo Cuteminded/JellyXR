@@ -6,6 +6,7 @@ signal projection_selected(value: int)
 signal eyes_swapped(enabled: bool)
 
 var state_provider: Callable
+var show_swap_eyes := true
 var stereo_buttons: Dictionary = {}
 var projection_buttons: Dictionary = {}
 var swap_button: CheckButton
@@ -24,6 +25,7 @@ func _ready() -> void:
 	var formats := _grid(2)
 	for entry in [["Half-SBS", Stereo.Mode.HALF_SBS], ["Full-SBS", Stereo.Mode.FULL_SBS], ["Half top-bottom", Stereo.Mode.HALF_TOP_BOTTOM], ["Top-bottom", Stereo.Mode.TOP_BOTTOM]]:
 		stereo_buttons[entry[1]] = _choice(entry[0], stereo_group, formats, func(): stereo_selected.emit(entry[1]))
+	if not show_swap_eyes: return
 	add_child(HSeparator.new())
 	swap_button = CheckButton.new()
 	swap_button.text = "Swap left and right eyes"
@@ -60,4 +62,4 @@ func refresh() -> void:
 		stereo_buttons[mode].set_pressed_no_signal(mode == state.get("stereo", Stereo.Mode.MONO))
 	for projection in projection_buttons:
 		projection_buttons[projection].set_pressed_no_signal(projection == state.get("projection", VideoProjection.Mode.SCREEN))
-	swap_button.set_pressed_no_signal(state.get("swap_eyes", false))
+	if swap_button != null: swap_button.set_pressed_no_signal(state.get("swap_eyes", false))

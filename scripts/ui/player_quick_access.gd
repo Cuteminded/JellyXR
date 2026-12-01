@@ -97,15 +97,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 static func style_button(button: Button, outlined := true) -> void:
-	for state in ["normal", "hover", "pressed", "disabled"]:
+	for state in ["normal", "hover", "disabled"]:
 		var color := Color("202a3d") if state in ["normal", "disabled"] else Color("34435b")
-		var box := Widgets.surface(color, 12, 14)
-		if outlined and state == "pressed" and button.toggle_mode:
-			box.set_border_width_all(2)
-			box.border_color = Color("6de3cf")
-		button.add_theme_stylebox_override(state, box)
-	var focus := Widgets.surface(Color.TRANSPARENT if outlined else Color("34435b"), 12)
-	if outlined:
+		button.add_theme_stylebox_override(state, Widgets.surface(color, 12, 14))
+	var pressed_color := Widgets.SELECTED_BUTTON_COLOR if button.toggle_mode else Color("34435b")
+	var pressed := Widgets.surface(pressed_color, 12, 14)
+	if button.toggle_mode:
+		if outlined:
+			pressed.set_border_width_all(2)
+			pressed.border_color = Color("6de3cf")
+		button.add_theme_stylebox_override("hover_pressed", pressed)
+	button.add_theme_stylebox_override("pressed", pressed)
+	var show_focus_ring := outlined or button.toggle_mode
+	var focus := Widgets.surface(Color.TRANSPARENT if show_focus_ring else Color("34435b"), 12)
+	if show_focus_ring:
 		focus.set_border_width_all(3)
 		focus.border_color = Color("6de3cf")
 	button.add_theme_stylebox_override("focus", focus)

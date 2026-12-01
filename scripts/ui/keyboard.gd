@@ -66,11 +66,10 @@ func _build_editor(body: VBoxContainer) -> void:
 	editor.text_changed.connect(func(_value: String): _sync_target())
 	editor.text_submitted.connect(func(_value: String): _submit())
 
-	password_toggle = _key(row, "", func(): _set_password_masked(not editor.secret), 1.0, true)
+	password_toggle = _toggle_key(row, "", func(): _set_password_masked(not editor.secret), 1.0)
 	password_toggle.focus_mode = Control.FOCUS_ACCESSIBILITY
 	password_toggle.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	password_toggle.add_theme_constant_override("icon_max_width", 28)
-	password_toggle.toggle_mode = true
 	password_toggle.hide()
 	hidden.connect(func():
 		if password_toggle.visible: _set_password_masked(true))
@@ -102,8 +101,7 @@ func _build_keys(body: VBoxContainer) -> void:
 	_character_key(top, "\\", 1.5)
 
 	var home := _row(keys)
-	caps_lock = _key(home, "Caps Lock", _refresh_keys, 1.75, true)
-	caps_lock.toggle_mode = true
+	caps_lock = _toggle_key(home, "Caps Lock", _refresh_keys, 1.75)
 	_character_keys(home, "asdfghjkl;'")
 	submit_key = _key(home, "Enter", _submit, 2.25, true)
 	Widgets.accent(submit_key)
@@ -130,6 +128,12 @@ func _key(row: HBoxContainer, label: String, action: Callable, units: float, mod
 	key.theme_type_variation = &"KeyboardModifier" if modifier else &"KeyboardKey"
 	return key
 
+func _toggle_key(row: HBoxContainer, label: String, action: Callable, units: float) -> Button:
+	var key := _key(row, label, action, units, true)
+	key.toggle_mode = true
+	key.theme_type_variation = &"KeyboardToggle"
+	return key
+
 func _character_keys(row: HBoxContainer, characters: String) -> void:
 	for character in characters:
 		_character_key(row, character)
@@ -145,9 +149,7 @@ func _character_key(row: HBoxContainer, character: String, units := 1.0) -> void
 		symbol_legends[character] = legend
 
 func _add_shift(row: HBoxContainer, units: float) -> void:
-	var shift := _key(row, "Shift", _shift_pressed.bind(shifts.size()), units, true)
-	shift.toggle_mode = true
-	shifts.append(shift)
+	shifts.append(_toggle_key(row, "Shift", _shift_pressed.bind(shifts.size()), units))
 
 func _add_backspace(row: HBoxContainer) -> void:
 	backspace_repeat.one_shot = true
@@ -162,6 +164,7 @@ func _add_backspace(row: HBoxContainer) -> void:
 func _style_keys() -> void:
 	theme.set_type_variation(&"KeyboardKey", &"Button")
 	theme.set_type_variation(&"KeyboardModifier", &"Button")
+	theme.set_type_variation(&"KeyboardToggle", &"KeyboardModifier")
 	theme.set_font_size(&"font_size", &"KeyboardKey", 25)
 	theme.set_font_size(&"font_size", &"KeyboardModifier", 19)
 	for type in [&"KeyboardKey", &"KeyboardModifier"]:
@@ -170,6 +173,8 @@ func _style_keys() -> void:
 		theme.set_stylebox(&"hover", type, _keycap(Color("40546b"), Color("6de3cf"), 4))
 		theme.set_stylebox(&"pressed", type, _keycap(Color("254d50"), Color("6de3cf"), 2))
 		theme.set_stylebox(&"hover_pressed", type, _keycap(Color("345f62"), Color("a5f2e5"), 2))
+	theme.set_stylebox(&"pressed", &"KeyboardToggle", _keycap(Widgets.SELECTED_BUTTON_COLOR, Color("6de3cf"), 2))
+	theme.set_stylebox(&"hover_pressed", &"KeyboardToggle", _keycap(Widgets.SELECTED_BUTTON_COLOR, Color("a5f2e5"), 2))
 
 func _keycap(fill: Color, edge: Color, bottom: int) -> StyleBoxFlat:
 	var cap := Widgets.surface(fill, 9, 8)

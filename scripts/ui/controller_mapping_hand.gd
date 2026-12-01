@@ -27,6 +27,7 @@ func _ready() -> void:
 func _build_button(key: String, title: String) -> void:
 	var button := Widgets.button("", func(): button_selected.emit(key), self)
 	button.toggle_mode = true
+	PlayerQuickAccess.style_button(button)
 	button.custom_minimum_size = Vector2.ZERO
 	binding_buttons[key] = button
 	var margin := MarginContainer.new()

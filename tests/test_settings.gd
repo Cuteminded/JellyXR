@@ -51,6 +51,7 @@ func run_checks() -> void:
 	settings.device_id = "test-device"
 	settings.library_sort_by = "PremiereDate"
 	settings.library_sort_order = "Descending"
+	settings.set_library_preferences("library-id", {"stereo": Stereo.Mode.FULL_SBS, "projection": VideoProjection.Mode.EQUIRECTANGULAR_180, "hidden": true})
 	settings.environment = "Passthrough"
 	check(not settings.follow_screen, "Screen following is off by default.")
 	settings.follow_screen = true
@@ -62,6 +63,8 @@ func run_checks() -> void:
 	var restored := JellyXRSettings.new()
 	restored.load_settings(path)
 	check(restored.library_sort_by == "PremiereDate" and restored.library_sort_order == "Descending", "Sorting survives a restart.")
+	check(restored.library_preferences("library-id") == settings.library_preferences("library-id"), "Library preferences survive a restart by ID.")
+	check(restored.library_preferences("other-id") == JellyXRSettings.LIBRARY_DEFAULTS, "Each library has independent defaults.")
 	check(restored.environment == "Passthrough", "Passthrough preference survives a restart.")
 	check(restored.follow_screen, "Screen following survives a restart.")
 	check(restored.playback_mode == "original", "Playback preference survives a restart.")
@@ -143,7 +146,7 @@ func run_checks() -> void:
 	descending.button_pressed = true
 	descending.pressed.emit()
 	check(fixture.library_sort_order == "Descending" and fixture.saves == 2, "Selecting sort order updates and saves the preference.")
-	check(view.sections[0].visible and not view.sections[1].visible, "Library sorting is the default section.")
+	check(view.section_heading.text == "Library" and view.sections[0].visible and not view.sections[1].visible, "Library is the default section.")
 	if "--capture" in OS.get_cmdline_user_args():
 		await capture("settings-library")
 	var screen_tab: Button = view.navigation_buttons[1]
@@ -386,8 +389,69 @@ func run_checks() -> void:
 		await capture("settings-info")
 		view.scroll.scroll_vertical = 10000
 		await capture("settings-info-hardware")
+	await check_library_preferences(shell, view, fixture)
 	print("Settings failures: ", failures)
 	quit(1 if failures else 0)
+
+func check_library_preferences(shell: UiShell, view: SettingsView, fixture: FixtureSettings) -> void:
+	var libraries := [
+		{"Id": "vr", "Name": "Movies", "CollectionType": "movies"},
+		{"Id": "flat", "Name": "Movies", "CollectionType": "movies"},
+		{"Id": "music", "Name": "Music", "CollectionType": "music"}
+	]
+	shell.set_libraries(libraries, fixture)
+	view.library_changed.connect(shell.refresh_library_visibility.bind(fixture))
+	fixture.set_library_preferences("music", {"hidden": true})
+	view.set_library_results({"ok": true, "data": {"Items": [libraries.back()]}})
+	check(view.library_list.get_child_count() == 1 and view.library_list.get_child(0) is HBoxContainer, "A single unsupported library still has a row without a divider.")
+	view.set_library_results({"ok": true, "data": {"Items": libraries}})
+	view.navigation_buttons[0].pressed.emit()
+	var rows := view.library_list.find_children("*", "HBoxContainer", false, false)
+	check(rows.size() == 3, "Library settings list all server libraries.")
+	check(view.library_list.get_child_count() == 5 and view.library_list.get_child(1) is HSeparator
+		and view.library_list.get_child(3) is HSeparator, "Dividers appear only between library rows.")
+	var music_row := rows[2]
+	var music_status: Label = music_row.get_child(0).get_child(1)
+	var music_edit: Button = music_row.get_child(1)
+	check(music_status.visible and music_status.text == "JellyXR doesn't support this library type yet.", "Unsupported status takes precedence over a saved hidden preference.")
+	check(music_edit.disabled, "Unsupported libraries have a disabled Edit button.")
+	music_edit.pressed.emit()
+	check(not view.library_popup.visible, "Unsupported libraries cannot open the editor.")
+	if "--capture-library-popup" in OS.get_cmdline_user_args():
+		await capture("settings-library-list")
+	var edit: Button = rows[0].get_child(1)
+	edit.pressed.emit()
+	await process_frame
+	var popup := view.library_popup
+	check(popup.visible and popup.library_id == "vr", "Edit opens the selected library's popup.")
+	check(popup.get_viewport() == view.get_viewport(), "The popup stays in the viewport used for VR input.")
+	popup.screen_mode.projection_buttons[VideoProjection.Mode.EQUIRECTANGULAR_180].pressed.emit()
+	popup.screen_mode.stereo_buttons[Stereo.Mode.FULL_SBS].pressed.emit()
+	popup.hide_switch.button_pressed = true
+	check(fixture.library_preferences("vr") == {"stereo": Stereo.Mode.FULL_SBS, "projection": VideoProjection.Mode.EQUIRECTANGULAR_180, "hidden": true},
+		"The popup saves all three controls to the selected library.")
+	check(not shell.buttons["vr"].visible and shell.buttons["flat"].visible, "Hiding one library leaves the identically named library visible.")
+	check(view.library_hidden_labels["vr"].visible, "A hidden library remains editable in Settings.")
+	if "--capture-library-popup" in OS.get_cmdline_user_args():
+		await capture("settings-library-popup")
+		root.size = Vector2i(1024, 640)
+		await process_frame
+		await process_frame
+		check(Rect2(Vector2.ZERO, Vector2(root.size)).encloses(popup.panel.get_global_rect()), "The library popup fits in a short desktop window.")
+		check(popup.scroll.get_v_scroll_bar().visible, "The library popup scrolls when the window is short.")
+		root.size = Vector2i(1440, 900)
+	fixture.save_error = ERR_CANT_CREATE
+	popup.reset.pressed.emit()
+	check(popup.save_error.visible and popup.hide_switch.button_pressed and not shell.buttons["vr"].visible, "A failed reset preserves the saved preferences.")
+	fixture.save_error = OK
+	popup.reset.pressed.emit()
+	check(fixture.library_preferences("vr") == JellyXRSettings.LIBRARY_DEFAULTS and shell.buttons["vr"].visible, "Reset clears all preferences for this library and restores its sidebar button.")
+	check(popup.reset.disabled and not popup.save_error.visible, "The popup shows defaults after a successful reset.")
+	var cancel := InputEventKey.new()
+	cancel.keycode = KEY_ESCAPE
+	cancel.pressed = true
+	root.push_input(cancel)
+	check(not popup.visible and edit.has_focus(), "Escape closes the popup and restores focus to Edit.")
 
 func capture(filename: String) -> void:
 	await create_timer(0.2).timeout

@@ -20,6 +20,11 @@ const LIBRARY_SORT_OPTIONS := [
 	["Parental rating", "OfficialRating"], ["Play count", "PlayCount"],
 	["Release date", "PremiereDate"], ["Runtime", "Runtime"]
 ]
+const LIBRARY_DEFAULTS := {
+	"stereo": Stereo.Mode.MONO,
+	"projection": VideoProjection.Mode.SCREEN,
+	"hidden": false
+}
 var width := 3.6
 var distance := 3.0
 var height := 0.0
@@ -30,6 +35,7 @@ var server := ""
 var device_id := ""
 var library_sort_by := "SortName"
 var library_sort_order := "Ascending"
+var _library_preferences: Dictionary = {}
 var playback_mode := "auto"
 var transcode_resolution := 1080
 var transcode_max_fps := DEFAULT_TRANSCODE_MAX_FPS
@@ -67,6 +73,12 @@ func load_settings(path: String = PATH) -> void:
 	library_sort_order = str(config.get_value("library", "sort_order", "Ascending"))
 	if library_sort_order not in ["Ascending", "Descending"]:
 		library_sort_order = "Ascending"
+	_library_preferences.clear()
+	var saved_libraries: Variant = config.get_value("library", "preferences", {})
+	if saved_libraries is Dictionary:
+		for id in saved_libraries:
+			if id is String and saved_libraries[id] is Dictionary:
+				set_library_preferences(id, saved_libraries[id])
 	playback_mode = str(config.get_value("playback", "mode", "auto"))
 	if playback_mode not in PLAYBACK_MODES: playback_mode = "auto"
 	transcode_resolution = int(config.get_value("playback", "transcode_resolution", 1080))
@@ -88,6 +100,28 @@ func screen_height_offset() -> float:
 func is_cinema() -> bool:
 	return environment in ["Cinema", "Theatre"]
 
+func library_preferences(id: String) -> Dictionary:
+	return _library_preferences.get(id, LIBRARY_DEFAULTS).duplicate()
+
+func set_library_preferences(id: String, preferences: Dictionary) -> void:
+	if id.is_empty(): return
+	var values := LIBRARY_DEFAULTS.duplicate()
+	var stereo: Variant = preferences.get("stereo")
+	var projection: Variant = preferences.get("projection")
+	if stereo is int and stereo in Stereo.Mode.values(): values.stereo = stereo
+	if projection is int and projection in VideoProjection.Mode.values(): values.projection = projection
+	values.hidden = preferences.get("hidden") == true
+	if values == LIBRARY_DEFAULTS:
+		_library_preferences.erase(id)
+	else:
+		_library_preferences[id] = values
+
+func has_library_playback_defaults() -> bool:
+	for preferences in _library_preferences.values():
+		if preferences.stereo != Stereo.Mode.MONO or preferences.projection != VideoProjection.Mode.SCREEN:
+			return true
+	return false
+
 func reset_screen() -> void:
 	var defaults := JellyXRSettings.new()
 	for key in SCREEN_KEYS:
@@ -107,6 +141,7 @@ func save(path: String = PATH) -> Error:
 	config.set_value("connection", "device_id", device_id)
 	config.set_value("library", "sort_by", library_sort_by)
 	config.set_value("library", "sort_order", library_sort_order)
+	config.set_value("library", "preferences", _library_preferences)
 	config.set_value("playback", "mode", playback_mode)
 	config.set_value("playback", "transcode_resolution", transcode_resolution)
 	config.set_value("playback", "transcode_max_fps", transcode_max_fps)

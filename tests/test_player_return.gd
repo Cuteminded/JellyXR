@@ -184,7 +184,7 @@ func run_checks() -> void:
 	check(browsing_scroll > 0, "The return fixture starts partway down a library")
 	for attempt in range(2):
 		app._screen_settings()
-		check(app.shell.home.text == "Library", "Settings label the return button Library")
+		check(app.shell.home.text == "Back to library", "Settings distinguish the return button from the Library tab")
 		check(app.shell.settings_navigation.visible and not app.shell.libraries.visible, "Settings categories replace the library list")
 		check(app.shell.home.visible and not app.shell.settings_button.visible and not app.shell.exit_button.visible, "Library is the only regular navigation action shown in settings")
 		check(app.shell.settings_navigation.get_child_count() == 1, "Reopening settings does not duplicate category buttons")

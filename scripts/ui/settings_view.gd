@@ -5,6 +5,8 @@ signal screen_changed
 signal screen_follow_changed
 signal environment_changed
 signal playback_changed
+signal library_changed
+signal retry_libraries_requested
 signal status(message: String)
 signal sign_out
 
@@ -40,8 +42,13 @@ var video_backend: VideoBackend
 var decoder_codecs: HFlowContainer
 var last_decoder_summary := ""
 var controller_controls: ControllerSettings
+var library_results: Dictionary = {}
+var library_list: VBoxContainer
+var library_popup: LibrarySettingsPopup
+var library_hidden_labels: Dictionary = {}
 
-const SECTION_TITLES := ["Library sorting", "Screen", "Environment", "Playback", "Subtitles", "Controls", "Info", "Account"]
+const LibrarySettingsPopup = preload("res://scripts/ui/library_settings_popup.gd")
+const SECTION_TITLES := ["Library", "Screen", "Environment", "Playback", "Subtitles", "Controls", "Info", "Account"]
 const ACCOUNT_SECTION := 7
 const SECTION_ICONS := [
 	preload("res://assets/icons/material/video_library.svg"),
@@ -142,7 +149,7 @@ func _style_control(control: Button) -> void:
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		var color := Color("202a3d")
 		if state in ["hover", "disabled"]: color = Color("34435b")
-		if state in ["pressed", "hover_pressed"]: color = Color("2b4b50")
+		if state in ["pressed", "hover_pressed"]: color = Widgets.SELECTED_BUTTON_COLOR
 		if state == "focus": color = Color(0, 0, 0, 0)
 		var style := Widgets.surface(color, 12, 12)
 		if state in ["hover", "hover_pressed", "focus"]:
@@ -157,6 +164,17 @@ func _hint(message: String, parent: Node) -> void:
 	label.add_theme_color_override("font_color", Color("a4aec0"))
 
 func _build_library(parent: VBoxContainer) -> void:
+	var library_card := _card(parent, "Library settings")
+	library_list = VBoxContainer.new()
+	library_list.add_theme_constant_override("separation", 6)
+	library_card.add_child(library_list)
+	library_popup = LibrarySettingsPopup.new()
+	library_popup.settings = settings
+	library_popup.saved.connect(_library_preferences_saved)
+	add_child(library_popup)
+	parent.visibility_changed.connect(func():
+		if not parent.is_visible_in_tree(): library_popup.dismiss())
+	set_library_results(library_results)
 	_hint("Choose how to sort your libraries. Home shows the newest additions first.", parent)
 	var order_card := _card(parent, "Sort order")
 	sort_order_choices = HBoxContainer.new()
@@ -176,6 +194,67 @@ func _build_library(parent: VBoxContainer) -> void:
 	for option in JellyXRSettings.LIBRARY_SORT_OPTIONS:
 		_choice(option[0], option[1] == settings.library_sort_by, group, sort_choices,
 			func(): settings.library_sort_by = option[1]; _save())
+
+func set_library_results(result: Dictionary) -> void:
+	library_results = result
+	if library_list == null: return
+	library_hidden_labels.clear()
+	for child in library_list.get_children():
+		library_list.remove_child(child)
+		child.queue_free()
+	if result.is_empty():
+		_hint("Loading libraries...", library_list)
+		return
+	if not result.ok:
+		_hint("Could not load libraries.", library_list)
+		_style_control(Widgets.button("Retry libraries", func(): retry_libraries_requested.emit(), library_list))
+		return
+	for item in result.data.get("Items", []):
+		var id := str(item.get("Id", ""))
+		if id.is_empty(): continue
+		var supported := UiShell.supports_library_type(UiShell.collection_type(item))
+		_add_library_row(id, str(item.get("Name", "Library")), supported)
+	if library_list.get_child_count() == 0: _hint("No libraries available.", library_list)
+
+func _add_library_row(id: String, title: String, supported: bool) -> void:
+	if library_list.get_child_count() > 0:
+		var divider := HSeparator.new()
+		var line := StyleBoxLine.new()
+		line.color = Color("2b384c")
+		line.thickness = 1
+		divider.add_theme_stylebox_override("separator", line)
+		library_list.add_child(divider)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	library_list.add_child(row)
+	var labels := VBoxContainer.new()
+	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labels.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(labels)
+	var label := Widgets.label(title, labels, 20)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var message := "Hidden from sidebar" if supported else "JellyXR doesn't support this library type yet."
+	var library_status := Widgets.label(message, labels, 17)
+	library_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	library_status.add_theme_color_override("font_color", Color("a4aec0"))
+	if supported:
+		library_status.visible = settings.library_preferences(id).hidden
+		library_hidden_labels[id] = library_status
+	var edit := Button.new()
+	edit.text = "Edit"
+	edit.accessibility_name = "Edit %s" % title
+	edit.custom_minimum_size = Vector2(96, 56)
+	edit.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	edit.disabled = not supported
+	if supported:
+		edit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		edit.pressed.connect(library_popup.edit.bind(id, title, edit))
+	_style_control(edit)
+	row.add_child(edit)
+
+func _library_preferences_saved(id: String) -> void:
+	if library_hidden_labels.has(id): library_hidden_labels[id].visible = settings.library_preferences(id).hidden
+	library_changed.emit()
 
 func _build_controller_rebinding(parent: VBoxContainer) -> void:
 	parent.size_flags_vertical = Control.SIZE_EXPAND_FILL

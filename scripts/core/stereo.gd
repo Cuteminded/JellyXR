@@ -4,6 +4,10 @@ extends RefCounted
 enum Mode { MONO, HALF_SBS, FULL_SBS, TOP_BOTTOM, HALF_TOP_BOTTOM }
 
 static func detect(source: Dictionary) -> Mode:
+	var detected := detected_mode(source)
+	return detected as Mode if detected >= 0 else Mode.MONO
+
+static func detected_mode(source: Dictionary) -> int:
 	var format := str(source.get("Video3DFormat", "")).to_lower()
 	if format in ["halfsbs", "halfsidebyside"]:
 		return Mode.HALF_SBS
@@ -32,7 +36,7 @@ static func detect(source: Dictionary) -> Mode:
 		return Mode.HALF_SBS if match_result.get_string(1).begins_with("h") else Mode.FULL_SBS
 	pattern.compile("(?i)(?:^|[ ._\\-])(?:tb|ou|top[ ._\\-]?bottom|over[ ._\\-]?under)(?:$|[ ._\\-])")
 	if pattern.search(filename): return Mode.TOP_BOTTOM
-	return Mode.MONO
+	return -1
 
 static func is_top_bottom(mode: Mode) -> bool:
 	return mode in [Mode.TOP_BOTTOM, Mode.HALF_TOP_BOTTOM]

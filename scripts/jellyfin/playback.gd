@@ -23,6 +23,8 @@ var position_ticks := 0
 var started := false
 var fallback_attempted := false
 var media_source_id := ""
+var library_id := ""
+var library_views: Array = []
 var audio_index := -1
 var subtitle_index := -1
 var burn_subtitles := false
@@ -33,6 +35,7 @@ func open(selected: Dictionary, transcode: bool = false, continuing: bool = fals
 	var current := generation
 	item = selected
 	if not transcode and not continuing:
+		library_id = ""
 		audio_index = -1
 		subtitle_index = -1
 		burn_subtitles = false
@@ -128,7 +131,42 @@ func open(selected: Dictionary, transcode: bool = false, continuing: bool = fals
 			failed.emit("The server returned an unsupported stream address.")
 			return
 		if not is_hls(): start_ms = 0
+	if library_id.is_empty() and settings != null and settings.has_library_playback_defaults() \
+			and Stereo.detected_mode(source) < 0 and VideoProjection.detect(source) == VideoProjection.Mode.SCREEN:
+		var resolved_library := await _resolve_library(current)
+		if current != generation: return
+		library_id = resolved_library
 	stream_ready.emit(url, source, start_ms)
+
+func _resolve_library(current: int) -> String:
+	var detail: Dictionary = item.get("ExtraReturnItem", item)
+	var id := str(detail.get("Id", ""))
+	for key in ["MovieParentId", "SeriesId"]:
+		var parent_id: Variant = detail.get(key)
+		if parent_id is String and not parent_id.is_empty():
+			id = parent_id
+			break
+	var result := await api.ancestors(id)
+	if current != generation or not result.ok or not result.data is Array: return ""
+	var containing_library := ""
+	for ancestor in result.data:
+		if ancestor.get("Type") in ["CollectionFolder", "UserView"]:
+			containing_library = str(ancestor.get("Id", ""))
+			break
+	if library_views.any(func(view: Dictionary): return view.get("Id") == containing_library):
+		return containing_library
+	return await _resolve_grouped_library(id, containing_library, current)
+
+func _resolve_grouped_library(item_id: String, containing_library: String, current: int) -> String:
+	for view in library_views:
+		if view.get("Type") != "UserView" or view.get("CollectionType") not in ["movies", "tvshows"]: continue
+		var view_id := str(view.get("Id", ""))
+		var preferences := settings.library_preferences(view_id)
+		if preferences.stereo == Stereo.Mode.MONO and preferences.projection == VideoProjection.Mode.SCREEN: continue
+		var contains := await api.library_contains(view_id, item_id)
+		if current != generation: return ""
+		if contains: return view_id
+	return containing_library
 
 func stream_bitrate(url: String) -> int:
 	if method == "Transcode":

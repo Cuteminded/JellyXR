@@ -1,6 +1,8 @@
 class_name Widgets
 extends RefCounted
 
+const SELECTED_BUTTON_COLOR := Color("2b4b50")
+
 static func button(text: String, action: Callable, parent: Node) -> Button:
 	var result := Button.new()
 	result.text = text

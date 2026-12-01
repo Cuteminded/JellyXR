@@ -4,6 +4,26 @@ class FixtureVideo extends VideoBackend:
 	func open(_url: String, _authorization: String, _start_ms: int) -> void: pass
 	func stop() -> void: pass
 
+class LibraryApi extends JellyfinClient:
+	var library_id := "vr"
+	var format := {}
+	var ancestry_requests := 0
+	var grouping_requests := 0
+
+	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, _body: Dictionary = {}) -> Dictionary:
+		if path.ends_with("/PlaybackInfo"):
+			var source := {"Id": "source", "Path": "Video.mp4", "SupportsDirectPlay": true}
+			source.merge(format, true)
+			return {"ok": true, "data": {"MediaSources": [source]}}
+		if "/Ancestors?" in path:
+			ancestry_requests += 1
+			return {"ok": true, "data": [{"Id": "folder", "Type": "Folder"}, {"Id": library_id, "Type": "CollectionFolder"}]}
+		if path.begins_with("/Items?") and "ParentId=group" in path:
+			grouping_requests += 1
+			var items := [{"Id": "grouped-video"}] if "Ids=grouped-video&" in path else []
+			return {"ok": true, "data": {"Items": items}}
+		return {"ok": true, "data": {}}
+
 var failures := 0
 
 func _initialize() -> void:
@@ -107,11 +127,44 @@ func run_checks() -> void:
 	check(is_equal_approx(app.screen.mesh.get_aabb().size.x / app.screen.mesh.get_aabb().size.y, 16.0 / 9.0), "Half top-bottom keeps the intended screen aspect")
 	await check_180_playback(app)
 	check_panoramic_controls(app)
+	await check_library_playback_defaults(app)
 	app.playing = false
 	app.queue_free()
 	await process_frame
 	print("180 and 360 video checks: ", "PASS" if failures == 0 else str(failures) + " failures")
 	quit(1 if failures else 0)
+
+func check_library_playback_defaults(app: Node) -> void:
+	var api := LibraryApi.new()
+	app.add_child(api)
+	app.session.api = api
+	app.settings.set_library_preferences("vr", {"stereo": Stereo.Mode.FULL_SBS, "projection": VideoProjection.Mode.EQUIRECTANGULAR_180})
+	app.stereo_overridden = false
+	app.projection_overridden = false
+	await app.session.open({"Id": "video"})
+	check(app.mode == Stereo.Mode.FULL_SBS and app.projection_mode == VideoProjection.Mode.EQUIRECTANGULAR_180, "Untagged playback uses the containing library's saved defaults.")
+	await app.session.open({"Id": "video"}, false, true)
+	check(api.ancestry_requests == 1, "Reopening a stream keeps its resolved library.")
+	for format in [{"Video3DFormat": "HalfTopAndBottom"}, {"Video3DFormat": "MVC"}, {"Path": "Video.3D.HTAB.mp4"}, {"Path": "Video.360.mp4"}]:
+		api.format = format
+		await app.session.open({"Id": "video"})
+		check(app.mode == Stereo.detect(format) and app.projection_mode == VideoProjection.detect(format), "Known metadata or a filename flag takes priority over both library defaults.")
+	check(api.ancestry_requests == 1, "Tagged videos skip the library lookup.")
+	api.format = {}
+	api.library_id = "flat"
+	app.settings.set_library_preferences("group", {"projection": VideoProjection.Mode.EQUIRECTANGULAR})
+	app.session.library_views = [
+		{"Id": "flat", "Type": "CollectionFolder"},
+		{"Id": "group", "Type": "UserView", "CollectionType": "movies"}
+	]
+	await app.session.open({"Id": "another-video"})
+	check(app.mode == Stereo.Mode.MONO and app.projection_mode == VideoProjection.Mode.SCREEN, "Another library does not inherit the previous video's defaults.")
+	check(api.grouping_requests == 0, "A catalog library is resolved without a group lookup.")
+	api.library_id = "group-member"
+	await app.session.open({"Id": "grouped-video"})
+	check(app.session.library_id == "group" and app.projection_mode == VideoProjection.Mode.EQUIRECTANGULAR, "An item in a grouped Jellyfin view uses the view's configured fallback.")
+	await app.session.open({"Id": "unrelated-video"})
+	check(app.projection_mode == VideoProjection.Mode.SCREEN, "A view fallback only applies to its members.")
 
 func check_projection_window_position(app: Node) -> void:
 	var window_transform: Transform3D = app.panel.global_transform
