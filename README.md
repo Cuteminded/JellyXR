@@ -30,7 +30,7 @@ If we think jellyXR is ready for a wider release, then yes. I'd be happy to put 
 |---|---|---|---|---|
 | [Quest 1](https://www.meta.com/quest) | Working | Quest 1 | 0.2.4 | Testing depends on access to a borrowed headset. |
 | [Quest 3](https://www.meta.com/quest) | Working  | Android | 0.2.4 ||
-| [Steam Frame](https://store.steampowered.com/hardware/steamframe) | Partially working | Linux ARM64 | 0.2.4 | video decoding not yet fully supported [Details](hardware_status/SteamFrame.md) |
+| [Steam Frame](https://store.steampowered.com/hardware/steamframe) | Working | Linux ARM64 | 0.2.4 | Hardware decoding not fully supported due to upstream SteamOS limitations [Details](hardware_status/SteamFrame.md) |
 
 ### SteamVR
 | Runtime | Status | Build | Tested version | Notes |
@@ -43,11 +43,9 @@ If we think jellyXR is ready for a wider release, then yes. I'd be happy to put 
 |---|---|---|---|---|
 | [PSVR 2](https://www.playstation.com/ps-vr2) | Working | Windows X64 | 0.2.0 | Tested by [@jpablomsan](https://github.com/Cuteminded/JellyXR/issues/7) |
 
-### Untested devices
+### Upcoming devices
 | Device | Status | Notes |
 |---|---|---|
-| [Quest 2](https://www.meta.com/quest) | Untested | We don't have a Quest 2 to test with |
-| [Quest Pro](https://www.meta.com/quest) | Untested | We don't have a Quest Pro to test with |
 | [Xreal aura](https://www.xreal.com/aura) | Waiting for device | Not yet released in Europe |
 
 To report results for a listed or unlisted device, [Open an issue](https://github.com/Cuteminded/JellyXR/issues/new?template=hardware-testing.md).
