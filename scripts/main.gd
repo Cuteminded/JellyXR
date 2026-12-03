@@ -1,6 +1,8 @@
 extends Node3D
 
 const PersonView = preload("res://scripts/ui/person_view.gd")
+const OfflineView = preload("res://scripts/ui/offline_view.gd")
+const DownloadsView = preload("res://scripts/ui/downloads_view.gd")
 
 var settings := JellyXRSettings.new()
 var session_store := SessionStore.new()
@@ -200,7 +202,7 @@ func _show_login() -> void:
 	Widgets.label("HTTP sends credentials without encryption. Use HTTPS outside your home network.", page, 18)
 	status.text = "Sign in to start watching."
 
-func _restore_session() -> void:
+func _restore_session(offline: OfflineView = null) -> void:
 	var data: Variant = session_store.load_session()
 	if video.has_android_services():
 		var saved: String = video.bridge.load_session()
@@ -212,25 +214,43 @@ func _restore_session() -> void:
 	api.token = data.token
 	api.user_id = data.user_id
 	var generation := page_generation
-	status.text = "Restoring your saved session..."
-	_set_login_enabled(false)
+	if offline:
+		offline.set_reconnecting(true)
+	else:
+		status.text = "Restoring your saved session..."
+		_set_login_enabled(false)
 	var check := await api.request("/Users/Me")
 	if generation != page_generation: return
-	_set_login_enabled(true)
+	if not offline: _set_login_enabled(true)
 	api.user_name = ""
 	if check.ok:
 		if check.data is Dictionary:
 			var name: Variant = check.data.get("Name")
 			if name is String: api.user_name = name
 		_show_library()
+		return
+	api.token = ""
+	api.user_id = ""
+	var response_status := int(check.get("status", 0))
+	if check.get("server_unavailable", false) or response_status in [502, 503, 504]:
+		if offline: offline.set_reconnecting(false)
+		else: _show_offline()
+		return
+	if offline: _show_login()
+	if response_status in [401, 403]:
+		_clear_saved_session()
+		status.text = "Your saved session has expired. Sign in again."
 	else:
-		api.token = ""
-		api.user_id = ""
-		if check.get("status", 0) in [401, 403]:
-			_clear_saved_session()
-			status.text = "Your saved session has expired. Sign in again."
-		else:
-			status.text = "Could not restore your saved session. Check your connection or sign in again."
+		status.text = "Could not restore your saved session. Check your connection or sign in again."
+
+func _show_offline() -> void:
+	_clear_page()
+	shell.heading.text = "Offline mode"
+	status.text = ""
+	var offline := OfflineView.new()
+	offline.retry_requested.connect(_restore_session.bind(offline))
+	offline.sign_in_requested.connect(_show_login)
+	page.add_child(offline)
 
 func _set_login_enabled(enabled: bool) -> void:
 	for button in page.find_children("*", "BaseButton", true, false):
@@ -296,7 +316,7 @@ func _show_library() -> void:
 	_open_library(shell.selected_id, title, library_folder_path.duplicate(true), library_navigation_states)
 
 func _toggle_controller_library() -> void:
-	if api.token.is_empty(): return
+	if api.token.is_empty() or not shell.signed_in: return
 	if autoplay_pending:
 		_show_library()
 		return
@@ -312,6 +332,9 @@ func _toggle_panel() -> void:
 	keyboard.hide()
 
 func _open_library(id: String, title: String, folder_path: Array = [], navigation_states: Dictionary = {}) -> void:
+	if id == UiShell.DOWNLOADS_ID:
+		_show_downloads()
+		return
 	_clear_credit_history()
 	library_navigation_states = navigation_states.duplicate(true)
 	_clear_page()
@@ -348,6 +371,14 @@ func _open_library(id: String, title: String, folder_path: Array = [], navigatio
 	page.add_child(library)
 	library.field.focus_entered.connect(func(): keyboard.edit.call_deferred(library.field, VRKeyboard.FieldType.SEARCH))
 	if not libraries_loaded: _load_libraries()
+
+func _show_downloads() -> void:
+	if api.token.is_empty() or not shell.signed_in: return
+	_clear_credit_history()
+	_clear_page()
+	shell.select(UiShell.DOWNLOADS_ID, UiShell.DOWNLOADS_TITLE)
+	status.text = ""
+	page.add_child(DownloadsView.new())
 
 func _load_libraries() -> void:
 	libraries_loaded = true

@@ -76,6 +76,33 @@ func check(condition: bool, message: String) -> void:
 		failures += 1
 		push_error(message)
 
+func check_downloads_navigation(app: Node) -> void:
+	var previous_size := root.size
+	root.size = Vector2i(1440, 900)
+	await settle()
+	var motion := InputEventMouseMotion.new()
+	motion.position = app.shell.downloads_button.get_global_rect().get_center()
+	root.push_input(motion, true)
+	var click := InputEventMouseButton.new()
+	click.position = motion.position
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	root.push_input(click, true)
+	var release := click.duplicate() as InputEventMouseButton
+	release.pressed = false
+	root.push_input(release, true)
+	check(app.shell.heading.text == "Downloads" and app.page.get_child_count() == 1, "Clicking the wordmark opens Downloads")
+	var downloads: Node = app.page.get_child(0)
+	check(downloads.get_script() == preload("res://scripts/ui/downloads_view.gd") and downloads.find_children("*", "BaseButton", true, false).is_empty(), "Signed-in Downloads shows the shared empty state without connection actions")
+	check(app.shell.rail.visible, "The sidebar stays visible on Downloads")
+	app.shell.settings_button.pressed.emit()
+	app.shell.home.pressed.emit()
+	check(app.shell.heading.text == "Downloads", "Returning from settings reopens Downloads")
+	app.shell.home.pressed.emit()
+	await settle()
+	check(app.page.get_child(0) is LibraryView and app.shell.heading.text == "Home", "Home returns to the library from Downloads")
+	root.size = previous_size
+
 func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
@@ -99,6 +126,7 @@ func run_checks() -> void:
 	app.libraries_loaded = true
 	app.shell.set_libraries([{"Id": "movies", "Name": "Movies", "CollectionType": "movies"}])
 	var library_button: Button = app.shell.buttons["movies"]
+	await check_downloads_navigation(app)
 	api.hold_library = true
 	api.hold_resume = true
 	app._open_library("", "Home")

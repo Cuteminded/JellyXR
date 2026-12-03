@@ -51,7 +51,7 @@ func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, bo
 	http.queue_free()
 	var code := int(response[1])
 	if response[0] != HTTPRequest.RESULT_SUCCESS:
-		return {"ok": false, "error": "Cannot reach the server. Check the address and connection."}
+		return {"ok": false, "error": "Cannot reach the server. Check the address and connection.", "server_unavailable": true}
 	if code < 200 or code >= 300:
 		var message := "Server returned HTTP %d." % code
 		if code == 401: message = "Your session has expired, or your username or password is incorrect."

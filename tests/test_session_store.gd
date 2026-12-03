@@ -14,9 +14,19 @@ class FixtureApi extends JellyfinClient:
 class FixtureApp extends "res://scripts/main.gd":
 	var library_shown := false
 	var login_shown := false
-	func _ready() -> void: pass
-	func _show_library() -> void: library_shown = true
-	func _show_login() -> void: login_shown = true
+	func _ready() -> void:
+		viewport = SubViewport.new()
+		viewport.size = Vector2i(1440, 900)
+		add_child(viewport)
+		_setup_ui()
+		player_overlay = PlayerOverlay.new()
+		add_child(player_overlay)
+	func _show_library() -> void:
+		_clear_page()
+		library_shown = true
+	func _show_login() -> void:
+		super._show_login()
+		login_shown = true
 	func _stop(_show_menu: bool = true, _report: bool = true) -> void: pass
 
 var failures := 0
@@ -56,24 +66,14 @@ func run_checks() -> void:
 	app.add_child(api)
 	app.add_child(app.video)
 	app.add_child(app.session)
-	app.status = Label.new()
-	app.add_child(app.status)
-	app.page = VBoxContainer.new()
-	app.add_child(app.page)
-	app.shell = UiShell.new()
-	app.add_child(app.shell)
+	app.add_child(app.subtitles)
+	app.add_child(app.subtitle_overlay)
 	root.add_child(app)
 	app.set_process(false)
 	await app._restore_session()
 	check(app.library_shown and api.token == data.token and api.requests == ["/Users/Me"], "Startup validates and restores the saved login.")
 	check(api.user_name == "Saved Viewer", "Session restore reads the Jellyfin username.")
-	app.library_shown = false
-	api.response = {"ok": false, "error": "Offline"}
-	await app._restore_session()
-	check(not app.library_shown and api.token.is_empty() and restored.load_session() == data, "Connection failures preserve the saved session for the next launch.")
-	api.response = {"ok": false, "status": 401, "error": "Expired"}
-	await app._restore_session()
-	check(restored.load_session().is_empty() and api.token.is_empty(), "Expired sessions are removed.")
+	await check_offline(app, api, data)
 	app.settings.server = "https://other.example.com"
 	store.save_session(data)
 	api.requests.clear()
@@ -94,3 +94,33 @@ func run_checks() -> void:
 	await process_frame
 	print("Session failures: ", failures)
 	quit(1 if failures else 0)
+
+func check_offline(app: FixtureApp, api: FixtureApi, data: Dictionary) -> void:
+	app.library_shown = false
+	app._show_login()
+	api.response = {"ok": false, "error": "Offline", "server_unavailable": true}
+	await app._restore_session()
+	var offline := app.page.get_child(0) as FixtureApp.OfflineView
+	check(offline != null and not app.library_shown, "An unreachable server opens the offline view.")
+	check(api.token.is_empty() and app.session_store.load_session() == data, "Connection failures preserve the saved session.")
+	if offline == null: return
+	offline.retry_button.pressed.emit()
+	check(offline.retry_button.disabled and offline.sign_in_button.disabled, "Offline controls are disabled during a retry.")
+	await process_frame
+	check(offline.get_parent() == app.page and not offline.retry_button.disabled, "A failed retry keeps the offline view available.")
+	api.response = {"ok": true, "data": {"Id": "test-user"}}
+	offline.retry_button.pressed.emit()
+	await process_frame
+	check(app.library_shown and offline.get_parent() == null and api.token == data.token, "A successful retry opens the library using the saved login.")
+	api.response = {"ok": false, "status": 503, "error": "Unavailable"}
+	await app._restore_session()
+	offline = app.page.get_child(0) as FixtureApp.OfflineView
+	check(offline != null, "A temporary server outage reported by a proxy also opens offline mode.")
+	if offline == null: return
+	offline.sign_in_button.pressed.emit()
+	check(offline.get_parent() == null and not app.shell.heading.visible and app.session_store.load_session() == data, "Back to sign in leaves the saved session available.")
+	await app._restore_session()
+	offline = app.page.get_child(0) as FixtureApp.OfflineView
+	api.response = {"ok": false, "status": 401, "error": "Expired"}
+	await app._restore_session(offline)
+	check(not app.shell.heading.visible and app.session_store.load_session().is_empty() and api.token.is_empty(), "An expired session returns to sign in and removes the saved credentials.")

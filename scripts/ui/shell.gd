@@ -8,12 +8,15 @@ signal return_from_settings
 
 const FAVOURITES_ID := "favourites"
 const FAVOURITES_TITLE := "Favourites"
+const DOWNLOADS_ID := "downloads"
+const DOWNLOADS_TITLE := "Downloads"
 
 var page: VBoxContainer
 var status: Label
 var libraries: VBoxContainer
 var settings_navigation: VBoxContainer
 var navigation_heading: Label
+var downloads_button: Button
 var home: Button
 var favourites: Button
 var settings_button: Button
@@ -49,14 +52,7 @@ func _ready() -> void:
 	var navigation := VBoxContainer.new()
 	navigation.add_theme_constant_override("separation", 12)
 	rail.add_child(navigation)
-	var logo := TextureRect.new()
-	logo.texture = preload("res://assets/logo/jellyxr-wordmark.png")
-	logo.custom_minimum_size = Vector2(180, 72)
-	logo.accessibility_name = "jellyXR"
-	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	navigation.add_child(logo)
+	_add_logo_button(navigation)
 	home = Widgets.button("Home", _home_pressed, navigation)
 	_style_navigation_button(home, preload("res://assets/icons/material/home.svg"))
 	favourites = Widgets.button(FAVOURITES_TITLE, func(): navigate.emit(FAVOURITES_ID, FAVOURITES_TITLE), navigation)
@@ -108,6 +104,21 @@ func _ready() -> void:
 	content_loading.hide()
 	set_signed_in(false)
 
+func _add_logo_button(navigation: VBoxContainer) -> void:
+	downloads_button = Widgets.button("", func(): navigate.emit(DOWNLOADS_ID, DOWNLOADS_TITLE), navigation)
+	downloads_button.custom_minimum_size = Vector2(180, 72)
+	downloads_button.accessibility_name = "JellyXR Downloads"
+	var logo_background := StyleBoxEmpty.new()
+	downloads_button.add_theme_stylebox_override("normal", logo_background)
+	downloads_button.add_theme_stylebox_override("hover", logo_background)
+	var logo := TextureRect.new()
+	logo.texture = preload("res://assets/logo/jellyxr-wordmark.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	downloads_button.add_child(logo)
+	logo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 func set_content_loading(loading: bool) -> void:
 	loading_generation += 1
 	main_content.visible = not loading
@@ -123,6 +134,7 @@ func set_signed_in(value: bool) -> void:
 	set_settings_mode(false)
 	signed_in = value
 	rail.visible = value
+	downloads_button.disabled = not value
 	home.disabled = not value
 	favourites.disabled = not value
 	settings_button.disabled = not value
