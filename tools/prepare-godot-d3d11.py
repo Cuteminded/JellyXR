@@ -56,7 +56,7 @@ def prepare(root):
         "\t((CommandBufferInfo *)p_cmd_buffer.id)->jellyxr_video_waits.clear();\n"
         "\t((CommandBufferInfo *)p_cmd_buffer.id)->jellyxr_video_values.clear();\n#endif")
     marker = "\t\tVkSubmitInfo submit_info = {};"
-    submission = (Path(__file__).parent / "godot-d3d12-submit.cpp.inc").read_text(encoding="utf-8")
+    submission = (Path(__file__).resolve().parents[1] / "third_party/godot/godot-d3d12-submit.cpp.inc").read_text(encoding="utf-8")
     replace(marker, "#ifdef WINDOWS_ENABLED\n"
         "\t\tLocalVector<VkDeviceMemory> video_memories;\n"
         "\t\tLocalVector<uint64_t> acquire_keys, release_keys;\n"

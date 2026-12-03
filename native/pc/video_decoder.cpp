@@ -111,20 +111,24 @@ int VideoDecoder::open(const std::string &url, const std::string &authorization,
         if (!codec->hw_device_ctx) {
             const auto *parameters = input->streams[stream_index]->codecpar;
             const auto *pixel = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(parameters->format));
-            const int depth = pixel ? pixel->comp[0].depth : parameters->bits_per_raw_sample;
-            for (const auto &format : scan_v4l2_decoders()) {
-                if (format.decoder->id != parameters->codec_id ||
-                    !format.supports_profile(parameters->profile, depth) ||
-                    (!format.sizes.empty() && !format.supports_size(parameters->width, parameters->height)))
-                    continue;
-                if (open_v4l2(format.decoder) >= 0) {
-                    hardware_device = "v4l2m2m";
-                    codec_name = format.decoder->name;
-                    v4l2_active = true;
-                    return read_geometry();
+            const int depth = pixel && pixel->nb_components ? pixel->comp[0].depth : parameters->bits_per_raw_sample;
+            const bool chroma_420 = !pixel || (pixel->nb_components == 3 &&
+                pixel->log2_chroma_w == 1 && pixel->log2_chroma_h == 1);
+            if (chroma_420) {
+                for (const auto &format : scan_v4l2_decoders()) {
+                    if (format.decoder->id != parameters->codec_id ||
+                        !format.supports_profile(parameters->profile, depth) ||
+                        (!format.sizes.empty() && !format.supports_size(parameters->width, parameters->height)))
+                        continue;
+                    if (open_v4l2(format.decoder) >= 0) {
+                        hardware_device = "v4l2m2m";
+                        codec_name = format.decoder->name;
+                        v4l2_active = true;
+                        return read_geometry();
+                    }
+                    v4l2_open_rejected = true;
+                    break;
                 }
-                v4l2_open_rejected = true;
-                break;
             }
         }
 #endif
@@ -153,8 +157,19 @@ int VideoDecoder::open_v4l2(const AVCodec *decoder) {
     int result = avcodec_parameters_to_context(candidate, stream->codecpar);
     candidate->pkt_timebase = stream->time_base;
     candidate->thread_count = 1;
-    if (result >= 0) result = avcodec_open2(candidate, decoder, nullptr);
+    AVDictionary *options = nullptr;
+    if (result >= 0) {
+        const auto *pixel = av_pix_fmt_desc_get(candidate->pix_fmt);
+        const int depth = pixel && pixel->nb_components ? pixel->comp[0].depth : candidate->bits_per_raw_sample;
+        if (depth == 10 || decoder->id == AV_CODEC_ID_AV1) {
+            candidate->pix_fmt = depth == 10 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
+            result = av_dict_set(&options, "jellyxr_linear_capture", "1", 0);
+        }
+    }
+    if (result >= 0) result = avcodec_open2(candidate, decoder, &options);
+    av_dict_free(&options);
     if (result < 0) {
+        av_log(nullptr, AV_LOG_WARNING, "JellyXR V4L2 could not open %s (%d)\n", decoder->name, result);
         avcodec_free_context(&candidate);
         return result;
     }

@@ -23,7 +23,7 @@ done
 dependency_root="$project_root/build/linux/deps"
 build_root="$project_root/build/linux/$arch"
 if [[ "$mode" == --lgpl ]]; then
-    for tool in gcc make meson ninja nasm tar patchelf; do
+    for tool in gcc make meson ninja nasm tar patch patchelf; do
         command -v "$tool" >/dev/null || { printf 'Missing build dependency: %s\n' "$tool" >&2; exit 1; }
     done
     bash "$project_root/tools/build-linux-playback-dependencies.sh"

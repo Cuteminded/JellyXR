@@ -21,8 +21,13 @@ if (-not (Test-Path -LiteralPath $archive)) {
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'E954996374CBD1CB5D72E0E3781CC537408E6CE73B010B12C6C2F308A820690A') {
     throw 'Godot source archive checksum mismatch.'
 }
-$patchFiles = @('prepare-godot-vaapi.py', 'prepare-godot-d3d11.py', 'godot-vaapi-bridge.cpp.inc', 'godot-d3d12-submit.cpp.inc')
-$patchHash = ($patchFiles | ForEach-Object { (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $_)).Hash }) -join ''
+$patchFiles = @(
+    'tools/prepare-godot-vaapi.py'
+    'tools/prepare-godot-d3d11.py'
+    'third_party/godot/godot-vaapi-bridge.cpp.inc'
+    'third_party/godot/godot-d3d12-submit.cpp.inc'
+)
+$patchHash = ($patchFiles | ForEach-Object { (Get-FileHash -LiteralPath (Join-Path $projectRoot $_)).Hash }) -join ''
 $source = Join-Path $WorkRoot 'godot'
 $stamp = Join-Path $source '.jellyxr-windows-video'
 if (-not (Test-Path -LiteralPath $stamp) -or (Get-Content -LiteralPath $stamp -Raw).Trim() -ne $patchHash) {

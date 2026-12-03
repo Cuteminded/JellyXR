@@ -108,8 +108,11 @@ void DecoderProbe::start() {
         found.v4l2_formats = scan_v4l2_decoders();
         if (!found.device && !found.v4l2_formats.empty()) {
             godot::PackedStringArray labels;
-            for (const auto &format : found.v4l2_formats)
-                if (!labels.has(format.label)) labels.append(format.label);
+            for (const auto &format : found.v4l2_formats) {
+                if (format.linear_8bit && !labels.has(format.label)) labels.append(format.label);
+                const String ten_bit_label = String(format.label) + " 10-bit";
+                if (format.linear_10bit && !labels.has(ten_bit_label)) labels.append(ten_bit_label);
+            }
             found.description = String("V4L2 reported hardware decoders for ") + String(", ").join(labels) + ".";
         }
 #endif
@@ -134,7 +137,7 @@ int DecoderProbe::supports(const String &codec, const String &profile, int depth
     const auto profile_name = profile.to_lower().utf8();
     const int profile_id = v4l2_profile(name.get_data(), profile_name.get_data());
     for (const auto &format : result.v4l2_formats)
-        if (std::string_view(format.codec) == name.get_data() && depth == 8 &&
+        if (std::string_view(format.codec) == name.get_data() &&
             format.supports_profile(profile_id, depth) && format.supports_size(width, height))
             return 1;
 #endif

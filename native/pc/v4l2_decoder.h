@@ -17,6 +17,8 @@ struct V4L2DecodeFormat {
     const AVCodec *decoder;
     std::vector<V4L2FrameSize> sizes;
     std::vector<int> profiles;
+    bool linear_8bit;
+    bool linear_10bit;
 
     bool supports_size(int width, int height) const;
     bool supports_profile(int profile, int bit_depth) const;

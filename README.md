@@ -26,22 +26,22 @@ If we think jellyXR is ready for a wider release, then yes. I'd be happy to put 
 > Untested / unlisted hardware may still work, but it has not been verified
 
 ### Standalone headsets
-| Device | Status | Build | Tested version | Notes |
+| Device | Status | Build | Tested version |  |
 |---|---|---|---|---|
 | [Quest 1](https://www.meta.com/quest) | Working | Quest 1 | 0.2.4 | Testing depends on access to a borrowed headset. |
 | [Quest 3](https://www.meta.com/quest) | Working  | Android | 0.2.4 ||
-| [Steam Frame](https://store.steampowered.com/hardware/steamframe) | Working | Linux ARM64 | 0.2.4 | Hardware decoding not fully supported due to upstream SteamOS limitations [Details](hardware_status/SteamFrame.md) |
+| [Steam Frame](https://store.steampowered.com/hardware/steamframe) | Working | Linux ARM64 | 0.2.4 | [Details](hardware_status/SteamFrame.md) |
 
 ### SteamVR
-| Runtime | Status | Build | Tested version | Notes |
+| Runtime | Status | Build | Tested version |  |
 |---|---|---|---|---|
 | [SteamVR](https://store.steampowered.com/steamvr) | Working | Linux x64 | 0.2.4 | Tested on a Steam Machine.|
 | [SteamVR](https://store.steampowered.com/steamvr) | Working | Windows X64 | 0.2.4 ||
 
 #### Hardware through SteamVR
-| Device | Status | Build | Tested version | Notes |
+| Device | Status | Build | Tested version | Credits |
 |---|---|---|---|---|
-| [PSVR 2](https://www.playstation.com/ps-vr2) | Working | Windows X64 | 0.2.0 | Tested by [@jpablomsan](https://github.com/Cuteminded/JellyXR/issues/7) |
+| [PSVR 2](https://www.playstation.com/ps-vr2) | Working | Windows X64 | 0.2.0 | Tested by [@jpablomsan](https://github.com/jpablomsan) |
 
 ### Upcoming devices
 | Device | Status | Notes |

@@ -65,7 +65,7 @@ def prepare(root):
         "\t\tJellyXRVideoJob *job = frames[p_frame].jellyxr_video_jobs.front()->get();\n"
         "\t\treinterpret_cast<void (*)(void *)>(job->release)((void *)job->userdata);\n"
         "\t\tmemdelete(job);\n\t\tframes[p_frame].jellyxr_video_jobs.pop_front();\n\t}", 1)
-    implementation = (Path(__file__).parent / "godot-vaapi-bridge.cpp.inc").read_text(encoding="utf-8")
+    implementation = (Path(__file__).resolve().parents[1] / "third_party/godot/godot-vaapi-bridge.cpp.inc").read_text(encoding="utf-8")
     marker = "void RenderingDevice::_bind_methods() {"
     if content.count(marker) != 1:
         raise RuntimeError("Missing Godot method binding")

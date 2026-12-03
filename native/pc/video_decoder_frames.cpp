@@ -45,8 +45,7 @@ bool VideoDecoder::publish(AVFrame *frame, uint64_t frame_generation) {
     output.v4l2_copy_frame.reset();
     if (v4l2_active) {
         hardware_active = true;
-        if (v4l2_copy_enabled && (codec->codec_id == AV_CODEC_ID_H264 || codec->codec_id == AV_CODEC_ID_HEVC) &&
-                frame->opaque_ref && frame->opaque_ref->size == sizeof(JellyXRV4L2DmaBuf) &&
+        if (v4l2_copy_enabled && frame->opaque_ref && frame->opaque_ref->size == sizeof(JellyXRV4L2DmaBuf) &&
                 AV_RN64(frame->opaque_ref->data) == JELLYXR_V4L2_DMABUF_SIGNATURE) {
             auto source = std::shared_ptr<AVFrame>(av_frame_clone(frame),
                 [](AVFrame *source) { av_frame_free(&source); });

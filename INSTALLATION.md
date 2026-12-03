@@ -4,16 +4,16 @@ Download the package for your platform from **Assets** on the [latest release pa
 
 You need a Jellyfin server and an account to use the app. To build jellyXR yourself, follow the [build instructions](DEVELOPMENT.md).
 
-## Quest 3
+## Quest 1 and Quest 3
 
-Enable developer mode and USB debugging on your headset. Install Android's `adb` tool on your computer and download `JellyXR-android.apk`.
+Enable developer mode and USB debugging on your headset. Install Android's `adb` tool on your computer and download the APK for your headset.
 
-Connect your headset to your computer by USB and approve USB debugging in the headset. Run these commands from the folder containing the APK:
+Connect your headset to your computer by USB and approve USB debugging in the headset. Run `adb devices` to check the connection, then run the install command from the folder containing the APK.
 
-```powershell
-adb devices
-adb install -r JellyXR-android.apk
-```
+| Headset | Install command |
+| --- | --- |
+| Quest 1 | `adb install -r JellyXR-quest1.apk` |
+| Quest 3 | `adb install -r JellyXR-android.apk` |
 
 Open jellyXR from **Unknown Sources** in your headset.
 

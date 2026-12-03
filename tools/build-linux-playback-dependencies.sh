@@ -28,7 +28,14 @@ export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:$prefix/lib/$(gcc -dumpmachine)/pk
 export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib/$(gcc -dumpmachine)"
 make -C "$sources/nv-codec-headers.tar.gz.src" PREFIX="$prefix" install
 cd "$sources/ffmpeg.tar.xz.src"
-cp "$project_root/tools/ffmpeg-v4l2-dmabuf.h" libavcodec/jellyxr_v4l2_dmabuf.h
+patch_directory="$project_root/third_party/ffmpeg"
+stateful_patch="$patch_directory/v4l2-stateful.patch"
+if ! patch --dry-run --silent --force --reverse --fuzz=0 -p1 < "$stateful_patch" >/dev/null 2>&1; then
+    patch --batch --forward --no-backup-if-mismatch --fuzz=0 -p1 < "$stateful_patch"
+fi
+cp "$patch_directory/v4l2-av1.h" libavcodec/jellyxr_v4l2_av1.h
+cp "$patch_directory/v4l2-linear.h" libavcodec/jellyxr_v4l2_linear.h
+cp "$patch_directory/v4l2-dmabuf.h" libavcodec/jellyxr_v4l2_dmabuf.h
 cp "$project_root/native/pc/v4l2_dmabuf.h" libavcodec/jellyxr_v4l2_dmabuf_data.h
 if ! grep -q '^#define _GNU_SOURCE$' libavcodec/v4l2_buffers.c; then
     sed -i '1i #define _GNU_SOURCE' libavcodec/v4l2_buffers.c
@@ -45,6 +52,7 @@ fi
 grep -Fq 'int jellyxr_capture_export_failed;' libavcodec/v4l2_context.h
 ./configure --prefix="$prefix" --enable-shared --disable-static --disable-gpl --disable-nonfree \
     --enable-gnutls --enable-libdav1d --enable-ffnvcodec --enable-v4l2-m2m --disable-doc --disable-debug
+grep -Fxq '#define CONFIG_AV1_V4L2M2M_DECODER 1' config_components.h
 make -j"${JOBS:-4}"
 make install
 cp COPYING.LGPLv2.1 "$dependency_root/licenses/ffmpeg-lgpl.txt"

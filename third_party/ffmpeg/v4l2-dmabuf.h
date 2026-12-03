@@ -19,7 +19,8 @@ static void jellyxr_export_capture(AVFrame *frame, V4L2Buffer *buffer)
 {
     const char *copy = getenv("JELLYXR_V4L2_GPU_COPY");
     const enum AVCodecID codec = logger(buffer)->codec_id;
-    if ((copy && !strcmp(copy, "0")) || (codec != AV_CODEC_ID_H264 && codec != AV_CODEC_ID_HEVC) ||
+    if ((copy && !strcmp(copy, "0")) ||
+        (codec != AV_CODEC_ID_H264 && codec != AV_CODEC_ID_HEVC && codec != AV_CODEC_ID_AV1) ||
         frame->opaque_ref || buffer->context->jellyxr_capture_export_failed)
         return;
     const struct v4l2_format *fmt = &buffer->context->format;
@@ -27,6 +28,11 @@ static void jellyxr_export_capture(AVFrame *frame, V4L2Buffer *buffer)
     const uint32_t fourcc = multi ? fmt->fmt.pix_mp.pixelformat : fmt->fmt.pix.pixelformat;
     const unsigned width = multi ? fmt->fmt.pix_mp.width : fmt->fmt.pix.width;
     const unsigned height = multi ? fmt->fmt.pix_mp.height : fmt->fmt.pix.height;
+    const int ten_bit = fourcc == v4l2_fourcc('P', '0', '1', '0') && frame->format == AV_PIX_FMT_P010LE;
+    const int nv12 = (fourcc == V4L2_PIX_FMT_NV12 || fourcc == V4L2_PIX_FMT_NV12M) &&
+        frame->format == AV_PIX_FMT_NV12;
+    if ((!ten_bit && !nv12) || buffer->num_planes != (fourcc == V4L2_PIX_FMT_NV12M ? 2 : 1))
+        return;
 
     JellyXRV4L2DmaBuf *capture = av_mallocz(sizeof(*capture));
     if (!capture)
@@ -48,11 +54,6 @@ static void jellyxr_export_capture(AVFrame *frame, V4L2Buffer *buffer)
         desc->objects[i].size = buffer->plane_info[i].length;
         desc->nb_objects++;
     }
-    if ((fourcc != V4L2_PIX_FMT_NV12 && fourcc != V4L2_PIX_FMT_NV12M) ||
-        frame->format != AV_PIX_FMT_NV12 || desc->nb_objects != (fourcc == V4L2_PIX_FMT_NV12M ? 2 : 1)) {
-        av_log(logger(buffer), AV_LOG_WARNING, "JellyXR V4L2 DMA-BUF GPU copy requires linear NV12/NV12M\n");
-        goto fail;
-    }
     desc->nb_layers = 2;
     for (int i = 0; i < 2; i++) {
         int object = desc->nb_objects == 2 ? i : 0;
@@ -62,8 +63,8 @@ static void jellyxr_export_capture(AVFrame *frame, V4L2Buffer *buffer)
             av_log(logger(buffer), AV_LOG_WARNING, "JellyXR V4L2 DMA-BUF invalid plane layout\n");
             goto fail;
         }
-        /* DRM_FORMAT_R8 and DRM_FORMAT_GR88 with DRM_FORMAT_MOD_LINEAR. */
-        desc->layers[i].format = i ? MKTAG('G', 'R', '8', '8') : MKTAG('R', '8', ' ', ' ');
+        desc->layers[i].format = ten_bit ? (i ? MKTAG('G', 'R', '3', '2') : MKTAG('R', '1', '6', ' '))
+                                         : (i ? MKTAG('G', 'R', '8', '8') : MKTAG('R', '8', ' ', ' '));
         desc->layers[i].nb_planes = 1;
         desc->layers[i].planes[0] = (AVDRMPlaneDescriptor){
             .object_index = object, .offset = address - base, .pitch = frame->linesize[i],
