@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <dirent.h>
 #include <fcntl.h>
+#include <iterator>
 #include <linux/videodev2.h>
 #include <string>
 #include <sys/ioctl.h>
@@ -19,7 +20,9 @@ constexpr uint32_t p010_fourcc = v4l2_fourcc('P', '0', '1', '0');
 
 struct CodecFormat {
     uint32_t fourcc;
-    const char *codec, *label, *decoder;
+    const char *codec;
+    const char *label;
+    const char *decoder_name;
 };
 
 constexpr CodecFormat codecs[] = {
@@ -55,7 +58,11 @@ std::vector<V4L2FrameSize> frame_sizes(int fd, uint32_t fourcc) {
 }
 
 std::vector<int> profiles(int fd, uint32_t fourcc) {
-    struct Profile { uint32_t control, index; int ffmpeg; };
+    struct Profile {
+        uint32_t control;
+        uint32_t menu_index;
+        int av_profile;
+    };
     const Profile h264[] = {
         {V4L2_CID_MPEG_VIDEO_H264_PROFILE, V4L2_MPEG_VIDEO_H264_PROFILE_BASELINE, AV_PROFILE_H264_BASELINE},
         {V4L2_CID_MPEG_VIDEO_H264_PROFILE, V4L2_MPEG_VIDEO_H264_PROFILE_CONSTRAINED_BASELINE, AV_PROFILE_H264_CONSTRAINED_BASELINE},
@@ -68,49 +75,54 @@ std::vector<int> profiles(int fd, uint32_t fourcc) {
     };
     const Profile vp9[] = {{V4L2_CID_MPEG_VIDEO_VP9_PROFILE, V4L2_MPEG_VIDEO_VP9_PROFILE_0, AV_PROFILE_VP9_0}};
     std::vector<int> result;
-    const auto read = [fd, &result](const auto &candidates) {
+    const auto read_profiles = [fd, &result](const auto &candidates) {
         for (const auto &profile : candidates) {
             v4l2_querymenu menu{};
             menu.id = profile.control;
-            menu.index = profile.index;
-            if (query(fd, VIDIOC_QUERYMENU, &menu) == 0) result.push_back(profile.ffmpeg);
+            menu.index = profile.menu_index;
+            if (query(fd, VIDIOC_QUERYMENU, &menu) == 0) result.push_back(profile.av_profile);
         }
     };
-    if (fourcc == V4L2_PIX_FMT_H264) read(h264);
-    if (fourcc == V4L2_PIX_FMT_HEVC) read(hevc);
-    if (fourcc == V4L2_PIX_FMT_VP9) read(vp9);
+    if (fourcc == V4L2_PIX_FMT_H264) read_profiles(h264);
+    if (fourcc == V4L2_PIX_FMT_HEVC) read_profiles(hevc);
+    if (fourcc == V4L2_PIX_FMT_VP9) read_profiles(vp9);
     return result;
 }
 
 void scan_capture_formats(int fd, v4l2_buf_type output, uint32_t fourcc, V4L2DecodeFormat &format) {
     const bool multiplanar = output == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
-    v4l2_format input{};
-    input.type = output;
+    v4l2_format coded_format{};
+    coded_format.type = output;
     if (multiplanar) {
-        input.fmt.pix_mp.pixelformat = fourcc;
-        input.fmt.pix_mp.width = 1920;
-        input.fmt.pix_mp.height = 1080;
+        coded_format.fmt.pix_mp.pixelformat = fourcc;
+        coded_format.fmt.pix_mp.width = 1920;
+        coded_format.fmt.pix_mp.height = 1080;
     } else {
-        input.fmt.pix.pixelformat = fourcc;
-        input.fmt.pix.width = 1920;
-        input.fmt.pix.height = 1080;
+        coded_format.fmt.pix.pixelformat = fourcc;
+        coded_format.fmt.pix.width = 1920;
+        coded_format.fmt.pix.height = 1080;
     }
-    if (query(fd, VIDIOC_S_FMT, &input) < 0) return;
-    if ((multiplanar ? input.fmt.pix_mp.pixelformat : input.fmt.pix.pixelformat) != fourcc) return;
+    if (query(fd, VIDIOC_S_FMT, &coded_format) < 0) return;
+    const uint32_t accepted_codec = multiplanar ? coded_format.fmt.pix_mp.pixelformat
+                                                : coded_format.fmt.pix.pixelformat;
+    if (accepted_codec != fourcc) return;
+
     const auto *options = format.decoder->priv_class;
-    const bool strict_capture = options &&
-        av_opt_find(&options, "jellyxr_linear_capture", nullptr, 0, AV_OPT_SEARCH_FAKE_OBJ);
+    const bool can_request_linear_capture = options &&
+        av_opt_find(&options, v4l2_linear_capture_option, nullptr, 0, AV_OPT_SEARCH_FAKE_OBJ);
+    const bool is_av1 = fourcc == av1_fourcc;
+    if (is_av1 && !can_request_linear_capture) return;
+
+    const bool can_request_p010 = can_request_linear_capture && (is_av1 || fourcc == V4L2_PIX_FMT_HEVC);
     v4l2_fmtdesc capture{};
     capture.type = multiplanar ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
     for (; query(fd, VIDIOC_ENUM_FMT, &capture) == 0; ++capture.index) {
-        const auto pixelformat = capture.pixelformat;
-        format.linear_8bit |= pixelformat == V4L2_PIX_FMT_NV12 || (fourcc != av1_fourcc &&
-            (pixelformat == V4L2_PIX_FMT_NV12M || pixelformat == V4L2_PIX_FMT_YUV420 ||
-                pixelformat == V4L2_PIX_FMT_YUV420M));
-        format.linear_10bit |= strict_capture && pixelformat == p010_fourcc &&
-            (fourcc == V4L2_PIX_FMT_HEVC || fourcc == av1_fourcc);
+        const uint32_t pixel_format = capture.pixelformat;
+        const bool legacy_8bit = pixel_format == V4L2_PIX_FMT_NV12M ||
+            pixel_format == V4L2_PIX_FMT_YUV420 || pixel_format == V4L2_PIX_FMT_YUV420M;
+        format.linear_8bit |= pixel_format == V4L2_PIX_FMT_NV12 || (!is_av1 && legacy_8bit);
+        format.linear_10bit |= can_request_p010 && pixel_format == p010_fourcc;
     }
-    if (fourcc == av1_fourcc && !strict_capture) format.linear_8bit = false;
 }
 
 void scan_device(int fd, std::vector<V4L2DecodeFormat> &formats) {
@@ -118,21 +130,23 @@ void scan_device(int fd, std::vector<V4L2DecodeFormat> &formats) {
     if (query(fd, VIDIOC_QUERYCAP, &caps) < 0) return;
     const uint32_t flags = caps.capabilities & V4L2_CAP_DEVICE_CAPS ? caps.device_caps : caps.capabilities;
     if (!(flags & V4L2_CAP_STREAMING) || !(flags & (V4L2_CAP_VIDEO_M2M | V4L2_CAP_VIDEO_M2M_MPLANE))) return;
-    v4l2_fmtdesc format{};
+    v4l2_fmtdesc coded_format{};
     const auto output = flags & V4L2_CAP_VIDEO_M2M_MPLANE ? V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE : V4L2_BUF_TYPE_VIDEO_OUTPUT;
-    format.type = output;
-    for (; query(fd, VIDIOC_ENUM_FMT, &format) == 0; ++format.index) {
-        for (const auto &codec : codecs) {
-            if (codec.fourcc != format.pixelformat) continue;
-            const AVCodec *decoder = avcodec_find_decoder_by_name(codec.decoder);
-            if (!decoder) continue;
-            V4L2DecodeFormat supported{codec.codec, codec.label, decoder, {}, {}, false, false};
-            scan_capture_formats(fd, output, codec.fourcc, supported);
-            if (!supported.linear_8bit && !supported.linear_10bit) continue;
-            supported.sizes = frame_sizes(fd, codec.fourcc);
-            supported.profiles = profiles(fd, codec.fourcc);
-            formats.push_back(std::move(supported));
-        }
+    coded_format.type = output;
+    for (; query(fd, VIDIOC_ENUM_FMT, &coded_format) == 0; ++coded_format.index) {
+        const auto *codec = std::find_if(std::begin(codecs), std::end(codecs), [&coded_format](const CodecFormat &entry) {
+            return entry.fourcc == coded_format.pixelformat;
+        });
+        if (codec == std::end(codecs)) continue;
+        const AVCodec *decoder = avcodec_find_decoder_by_name(codec->decoder_name);
+        if (!decoder) continue;
+
+        V4L2DecodeFormat supported{codec->codec, codec->label, decoder, {}, {}};
+        scan_capture_formats(fd, output, codec->fourcc, supported);
+        if (!supported.linear_8bit && !supported.linear_10bit) continue;
+        supported.sizes = frame_sizes(fd, codec->fourcc);
+        supported.profiles = profiles(fd, codec->fourcc);
+        formats.push_back(std::move(supported));
     }
 }
 }
@@ -168,18 +182,21 @@ std::vector<V4L2DecodeFormat> scan_v4l2_decoders() {
 
 bool V4L2DecodeFormat::supports_profile(int profile, int bit_depth) const {
     const std::string_view name(codec);
-    if (bit_depth == 10) {
-        if (!linear_10bit || (name == "hevc" && profile != AV_PROFILE_HEVC_MAIN_10) ||
-                (name == "av1" && profile != AV_PROFILE_AV1_MAIN)) return false;
-    } else {
-        if (bit_depth > 8 || !linear_8bit) return false;
-        if (name == "av1") return bit_depth == 8 && profile == AV_PROFILE_AV1_MAIN;
+    const bool ten_bit = bit_depth == 10;
+    const bool supports_capture = ten_bit ? linear_10bit : bit_depth <= 8 && linear_8bit;
+    if (!supports_capture) return false;
+
+    if (name == "av1") {
+        if (profile != AV_PROFILE_AV1_MAIN) return false;
+        if (!ten_bit) return bit_depth == 8;
     }
+    if (ten_bit && name == "hevc" && profile != AV_PROFILE_HEVC_MAIN_10) return false;
+
     if (!profiles.empty()) return std::find(profiles.begin(), profiles.end(), profile) != profiles.end();
     if (name == "h264") return profile == AV_PROFILE_H264_BASELINE ||
         profile == AV_PROFILE_H264_CONSTRAINED_BASELINE || profile == AV_PROFILE_H264_MAIN ||
         profile == AV_PROFILE_H264_HIGH;
-    if (name == "hevc") return profile == (bit_depth == 10 ? AV_PROFILE_HEVC_MAIN_10 : AV_PROFILE_HEVC_MAIN);
+    if (name == "hevc") return profile == (ten_bit ? AV_PROFILE_HEVC_MAIN_10 : AV_PROFILE_HEVC_MAIN);
     if (name == "vp9") return profile == AV_PROFILE_VP9_0;
     return true;
 }

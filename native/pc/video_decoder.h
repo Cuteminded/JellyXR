@@ -103,6 +103,7 @@ private:
     static int interrupt(void *owner);
     void configure_hardware(const struct AVCodec *decoder);
 #ifdef __linux__
+    bool try_v4l2();
     int open_v4l2(const struct AVCodec *decoder);
     bool v4l2_active = false;
     std::atomic<bool> v4l2_copy_enabled{false};

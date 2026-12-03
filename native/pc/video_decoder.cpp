@@ -23,6 +23,10 @@ extern "C" {
 #include <cmath>
 #include <future>
 
+static int pixel_bit_depth(const AVPixFmtDescriptor *pixel, int reported_depth) {
+    return pixel && pixel->nb_components ? pixel->comp[0].depth : reported_depth;
+}
+
 VideoDecoder::~VideoDecoder() { stop(); }
 
 void VideoDecoder::configure_hardware(const AVCodec *decoder) {
@@ -108,29 +112,7 @@ int VideoDecoder::open(const std::string &url, const std::string &authorization,
         codec->thread_count = std::min(8u, std::max(1u, std::thread::hardware_concurrency()));
         configure_hardware(hardware_decoder);
 #ifdef __linux__
-        if (!codec->hw_device_ctx) {
-            const auto *parameters = input->streams[stream_index]->codecpar;
-            const auto *pixel = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(parameters->format));
-            const int depth = pixel && pixel->nb_components ? pixel->comp[0].depth : parameters->bits_per_raw_sample;
-            const bool chroma_420 = !pixel || (pixel->nb_components == 3 &&
-                pixel->log2_chroma_w == 1 && pixel->log2_chroma_h == 1);
-            if (chroma_420) {
-                for (const auto &format : scan_v4l2_decoders()) {
-                    if (format.decoder->id != parameters->codec_id ||
-                        !format.supports_profile(parameters->profile, depth) ||
-                        (!format.sizes.empty() && !format.supports_size(parameters->width, parameters->height)))
-                        continue;
-                    if (open_v4l2(format.decoder) >= 0) {
-                        hardware_device = "v4l2m2m";
-                        codec_name = format.decoder->name;
-                        v4l2_active = true;
-                        return read_geometry();
-                    }
-                    v4l2_open_rejected = true;
-                    break;
-                }
-            }
-        }
+        if (!codec->hw_device_ctx && try_v4l2()) return read_geometry();
 #endif
         decoder = codec->hw_device_ctx ? hardware_decoder : software_decoder;
         if (codec->hw_device_ctx) codec->thread_count = 1;
@@ -150,6 +132,31 @@ int VideoDecoder::open(const std::string &url, const std::string &authorization,
 }
 
 #ifdef __linux__
+bool VideoDecoder::try_v4l2() {
+    const auto *parameters = input->streams[stream_index]->codecpar;
+    const auto *pixel = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(parameters->format));
+    const bool chroma_420 = !pixel || (pixel->nb_components == 3 &&
+        pixel->log2_chroma_w == 1 && pixel->log2_chroma_h == 1);
+    if (!chroma_420) return false;
+
+    const int depth = pixel_bit_depth(pixel, parameters->bits_per_raw_sample);
+    for (const auto &format : scan_v4l2_decoders()) {
+        if (format.decoder->id != parameters->codec_id) continue;
+        if (!format.supports_profile(parameters->profile, depth)) continue;
+        if (!format.sizes.empty() && !format.supports_size(parameters->width, parameters->height)) continue;
+
+        if (open_v4l2(format.decoder) < 0) {
+            v4l2_open_rejected = true;
+            return false;
+        }
+        hardware_device = "v4l2m2m";
+        codec_name = format.decoder->name;
+        v4l2_active = true;
+        return true;
+    }
+    return false;
+}
+
 int VideoDecoder::open_v4l2(const AVCodec *decoder) {
     AVCodecContext *candidate = avcodec_alloc_context3(decoder);
     if (!candidate) return AVERROR(ENOMEM);
@@ -160,10 +167,10 @@ int VideoDecoder::open_v4l2(const AVCodec *decoder) {
     AVDictionary *options = nullptr;
     if (result >= 0) {
         const auto *pixel = av_pix_fmt_desc_get(candidate->pix_fmt);
-        const int depth = pixel && pixel->nb_components ? pixel->comp[0].depth : candidate->bits_per_raw_sample;
-        if (depth == 10 || decoder->id == AV_CODEC_ID_AV1) {
-            candidate->pix_fmt = depth == 10 ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
-            result = av_dict_set(&options, "jellyxr_linear_capture", "1", 0);
+        const bool ten_bit = pixel_bit_depth(pixel, candidate->bits_per_raw_sample) == 10;
+        if (ten_bit || decoder->id == AV_CODEC_ID_AV1) {
+            candidate->pix_fmt = ten_bit ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
+            result = av_dict_set(&options, v4l2_linear_capture_option, "1", 0);
         }
     }
     if (result >= 0) result = avcodec_open2(candidate, decoder, &options);
@@ -184,7 +191,7 @@ int VideoDecoder::read_geometry() {
     source_height = codec->height;
     auto *stream = input->streams[stream_index];
     const auto *pixel = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(stream->codecpar->format));
-    source_bit_depth = pixel && pixel->nb_components ? pixel->comp[0].depth : stream->codecpar->bits_per_raw_sample;
+    source_bit_depth = pixel_bit_depth(pixel, stream->codecpar->bits_per_raw_sample);
 #if LIBAVFORMAT_VERSION_MAJOR >= 61
     const AVPacketSideData *display = av_packet_side_data_get(stream->codecpar->coded_side_data,
         stream->codecpar->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
