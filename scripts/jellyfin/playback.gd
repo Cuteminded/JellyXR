@@ -133,20 +133,21 @@ func open(selected: Dictionary, transcode: bool = false, continuing: bool = fals
 		if not is_hls(): start_ms = 0
 	if library_id.is_empty() and settings != null and settings.has_library_playback_defaults() \
 			and Stereo.detected_mode(source) < 0 and VideoProjection.detect(source) == VideoProjection.Mode.SCREEN:
-		var resolved_library := await _resolve_library(current)
+		var resolved_library := await resolve_library(_library_item_id(), ["movies", "tvshows"])
 		if current != generation: return
 		library_id = resolved_library
 	stream_ready.emit(url, source, start_ms)
 
-func _resolve_library(current: int) -> String:
+func _library_item_id() -> String:
 	var detail: Dictionary = item.get("ExtraReturnItem", item)
-	var id := str(detail.get("Id", ""))
 	for key in ["MovieParentId", "SeriesId"]:
 		var parent_id: Variant = detail.get(key)
-		if parent_id is String and not parent_id.is_empty():
-			id = parent_id
-			break
-	var result := await api.ancestors(id)
+		if parent_id is String and not parent_id.is_empty(): return parent_id
+	return str(detail.get("Id", ""))
+
+func resolve_library(item_id: String, grouped_types: Array) -> String:
+	var current := generation
+	var result := await api.ancestors(item_id)
 	if current != generation or not result.ok or not result.data is Array: return ""
 	var containing_library := ""
 	for ancestor in result.data:
@@ -155,11 +156,8 @@ func _resolve_library(current: int) -> String:
 			break
 	if library_views.any(func(view: Dictionary): return view.get("Id") == containing_library):
 		return containing_library
-	return await _resolve_grouped_library(id, containing_library, current)
-
-func _resolve_grouped_library(item_id: String, containing_library: String, current: int) -> String:
 	for view in library_views:
-		if view.get("Type") != "UserView" or view.get("CollectionType") not in ["movies", "tvshows"]: continue
+		if view.get("Type") != "UserView" or view.get("CollectionType", "") not in grouped_types: continue
 		var view_id := str(view.get("Id", ""))
 		var preferences := settings.library_preferences(view_id)
 		if preferences.stereo == Stereo.Mode.MONO and preferences.projection == VideoProjection.Mode.SCREEN: continue

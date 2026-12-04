@@ -58,7 +58,7 @@ func _build_fallback(body: VBoxContainer) -> void:
 	fallback.add_theme_constant_override("separation", 10)
 	body.add_child(fallback)
 	Widgets.label("3D fallback", fallback, 22)
-	var hint := Widgets.label("JellyXR uses these defaults when a video has no 3D metadata or 3D tags in its filename.", fallback, 18)
+	var hint := Widgets.label("JellyXR uses these defaults for videos and photos without 3D metadata or filename tags.", fallback, 18)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_color_override("font_color", Color("a4aec0"))
 	screen_mode = PlayerScreenMode.new()

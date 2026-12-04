@@ -7,13 +7,13 @@ var api: JellyfinClient
 var item: Dictionary
 var request: HTTPRequest
 
-static func stereo_mode(photo: Dictionary) -> Stereo.Mode:
+static func detected_stereo_mode(photo: Dictionary) -> int:
 	var source := {"Path": photo.get("Path", photo.get("Name", "")), "Video3DFormat": photo.get("Video3DFormat", "")}
-	var detected := Stereo.detect(source)
-	if detected != Stereo.Mode.MONO: return detected
+	var detected := Stereo.detected_mode(source)
+	if detected >= 0: return detected
 	var pattern := RegEx.new()
 	pattern.compile("(?i)(?:^|[ ._\\-])sbs(?:$|[ ._\\-])")
-	return Stereo.Mode.FULL_SBS if pattern.search(str(source.Path).get_file()) else Stereo.Mode.MONO
+	return Stereo.Mode.FULL_SBS if pattern.search(str(source.Path).get_file()) else -1
 
 func _ready() -> void:
 	request = HTTPRequest.new()

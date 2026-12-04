@@ -504,24 +504,35 @@ func _show_photo(item: Dictionary) -> void:
 	material.shader = preload("res://shaders/pc_video.gdshader")
 	screen.material_override = material
 	world.panorama.material_override = material
-	mode = PhotoView.stereo_mode(item)
-	projection_mode = VideoProjection.detect({"Path": item.get("Path", item.get("Name", ""))})
 	stereo_overridden = false
 	projection_overridden = false
-	photo_loader = PhotoView.new()
-	photo_loader.api = api
-	photo_loader.item = item
-	photo_loader.photo_ready.connect(_photo_ready)
-	photo_loader.failed.connect(_photo_failed)
+	var loader := PhotoView.new()
+	photo_loader = loader
+	loader.api = api
+	loader.item = item
+	loader.photo_ready.connect(_photo_ready)
+	loader.failed.connect(_photo_failed)
+	add_child(loader)
 	status.text = "Loading photo..."
 	photo_loading = true
 	keyboard.hide()
 	panel.hide()
+	_update_loading()
+	var stereo := PhotoView.detected_stereo_mode(item)
+	var projection := VideoProjection.detect({"Path": item.get("Path", item.get("Name", ""))})
+	if stereo < 0 and projection == VideoProjection.Mode.SCREEN:
+		var library_id := photo_sequence.library_id
+		if library_id.is_empty() and settings.has_library_playback_defaults():
+			library_id = await session.resolve_library(str(item.Id), ["", "mixed", "homevideos", "photos", "musicvideos"])
+			if not photo_active or photo_loader != loader: return
+		var preferences := settings.library_preferences(library_id)
+		stereo = preferences.stereo
+		projection = preferences.projection
+	mode = stereo as Stereo.Mode if stereo >= 0 else Stereo.Mode.MONO
+	projection_mode = projection
 	screen.show()
 	_resize_screen()
-	_update_loading()
-	add_child(photo_loader)
-	photo_loader._load()
+	loader._load()
 
 func _photo_ready(texture: Texture2D) -> void:
 	if not photo_active: return

@@ -10,6 +10,29 @@ class SequenceApi extends JellyfinClient:
 		calls.append([term, start, parent])
 		return {"ok": true, "data": {"Items": [{"Id": "video", "Type": "Video"}] if start == 25 else [{"Id": "next", "Type": "Photo"}], "TotalRecordCount": 27}}
 
+class LibraryApi extends JellyfinClient:
+	const PHOTO := {"Id": "photo", "Name": "Holiday.jpg", "Type": "Photo"}
+	const SECOND := {"Id": "second", "Name": "Mountains.jpg", "Type": "Photo"}
+	var ancestry_requests: Array[String] = []
+	var wait_for_ancestors := false
+	signal release_ancestors
+
+	func folder_items(_term: String = "", _start: int = 0, _parent: String = "") -> Dictionary:
+		return {"ok": true, "data": {"Items": [PHOTO, SECOND]}}
+
+	func library(_term: String = "", _start: int = 0, _parent: String = "") -> Dictionary:
+		return {"ok": true, "data": {"Items": [PHOTO, SECOND]}}
+
+	func resume_items() -> Dictionary:
+		return {"ok": true, "data": {"Items": []}}
+
+	func ancestors(id: String) -> Dictionary:
+		ancestry_requests.append(id)
+		if wait_for_ancestors: await release_ancestors
+		return {"ok": true, "data": [{"Id": "album", "Type": "PhotoAlbum"}, {
+			"Id": "photos" if id == PHOTO.Id else "flat", "Type": "CollectionFolder",
+		}]}
+
 func _initialize() -> void:
 	call_deferred("run_checks")
 
@@ -20,7 +43,7 @@ func run_checks() -> void:
 	sequence.offset = 25
 	sequence.has_more = true
 	sequence.search = "holiday"
-	sequence.library_id = "album"
+	sequence.parent_id = "album"
 	var sequence_api := SequenceApi.new()
 	root.add_child(sequence_api)
 	var next := await sequence.step(1, sequence_api)
@@ -47,10 +70,10 @@ func run_checks() -> void:
 	view._loaded(HTTPRequest.RESULT_CANT_CONNECT, 0, [], [])
 	assert(errors.size() == 2)
 	view.free()
-	assert(PhotoView.stereo_mode({"Name": "Holiday.SBS.jpg"}) == Stereo.Mode.FULL_SBS)
-	assert(PhotoView.stereo_mode({"Name": "Holiday.HSBS.jpg"}) == Stereo.Mode.HALF_SBS)
-	assert(PhotoView.stereo_mode({"Name": "Holiday.TB.jpg"}) == Stereo.Mode.TOP_BOTTOM)
-	assert(PhotoView.stereo_mode({"Name": "Holiday.jpg"}) == Stereo.Mode.MONO)
+	assert(PhotoView.detected_stereo_mode({"Name": "Holiday.SBS.jpg"}) == Stereo.Mode.FULL_SBS)
+	assert(PhotoView.detected_stereo_mode({"Name": "Holiday.HSBS.jpg"}) == Stereo.Mode.HALF_SBS)
+	assert(PhotoView.detected_stereo_mode({"Name": "Holiday.TB.jpg"}) == Stereo.Mode.TOP_BOTTOM)
+	assert(PhotoView.detected_stereo_mode({"Name": "Holiday.jpg"}) == -1)
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
@@ -116,6 +139,52 @@ func run_checks() -> void:
 	await app._show_photo({"Id": "cancelled", "Name": "Cancelled", "Type": "Photo"})
 	await app._stop(false)
 	assert(not indicator.visible and not app.photo_loading, "Stopping a pending photo clears loading feedback")
+	await check_library_defaults(app, texture)
 	app.free()
 	print("Photo viewer checks: PASS")
 	quit()
+
+func check_library_defaults(app: Node, texture: Texture2D) -> void:
+	var api := LibraryApi.new()
+	api.server = app.api.server
+	app.add_child(api)
+	app.api = api
+	app.session.api = api
+	app.libraries_loaded = true
+	app.shell.set_libraries([{"Id": "photos", "Name": "Photos", "CollectionType": "photos"}])
+	app.settings.set_library_preferences("photos", {
+		"stereo": Stereo.Mode.HALF_TOP_BOTTOM, "projection": VideoProjection.Mode.EQUIRECTANGULAR_180,
+	})
+	app._open_library("photos", "Photos", [{"Id": "album", "Name": "Album"}])
+	app._details(LibraryApi.PHOTO)
+	assert(app.mode == Stereo.Mode.HALF_TOP_BOTTOM and app.projection_mode == VideoProjection.Mode.EQUIRECTANGULAR_180,
+		"An untagged photo in an album uses its library's stereo and projection defaults")
+	app._photo_ready(texture)
+	assert(app.world.panoramic and app.material.get_shader_parameter("top_bottom") == true)
+	await app._step_photo(1)
+	assert(app.mode == Stereo.Mode.HALF_TOP_BOTTOM and api.ancestry_requests.is_empty(),
+		"Album navigation keeps the same library defaults without looking up ancestors")
+	for tag in [{"Path": "/photos/Holiday.SBS.jpg"}, {"Name": "Holiday.360.jpg"}, {"Video3DFormat": "MVC"}]:
+		var tagged := LibraryApi.PHOTO.duplicate()
+		tagged.merge(tag, true)
+		await app._show_photo(tagged)
+		assert(app.mode == maxi(PhotoView.detected_stereo_mode(tagged), Stereo.Mode.MONO)
+			and app.projection_mode == VideoProjection.detect({"Path": tagged.get("Path", tagged.Name)}),
+			"Explicit stereo or projection takes priority over both library defaults")
+	await app._stop(false)
+
+	app._open_library("", "Home")
+	app._details(LibraryApi.PHOTO)
+	assert(app.mode == Stereo.Mode.HALF_TOP_BOTTOM and api.ancestry_requests == ["photo"],
+		"Photos opened from Home use the containing library's defaults")
+	await app._step_photo(1)
+	assert(app.mode == Stereo.Mode.MONO and app.projection_mode == VideoProjection.Mode.SCREEN
+		and api.ancestry_requests == ["photo", "second"], "Photos from another library use its own defaults")
+
+	api.wait_for_ancestors = true
+	app._details(LibraryApi.PHOTO)
+	assert(app.photo_active and app.photo_loading)
+	await app._stop(false)
+	api.release_ancestors.emit()
+	assert(not app.photo_active and not app.photo_loading and not app.screen.visible,
+		"A library lookup that completes after stopping cannot reopen the photo")

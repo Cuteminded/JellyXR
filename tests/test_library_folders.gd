@@ -58,7 +58,7 @@ func run_checks() -> void:
 	assert(view.path_label.text == "Home videos / Trips / Mountains")
 	var sequence := PhotoSequence.new()
 	sequence.capture(view, view.grid.get_child(0).item)
-	assert(sequence.folder_mode and sequence.library_id == "album")
+	assert(sequence.folder_mode and sequence.library_id == "library" and sequence.parent_id == "album")
 	sequence.items = [sequence.items[0]]
 	sequence.offset = 1
 	sequence.has_more = true

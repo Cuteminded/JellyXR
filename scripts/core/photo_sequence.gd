@@ -7,6 +7,7 @@ var offset := 0
 var has_more := false
 var search := ""
 var library_id := ""
+var parent_id := ""
 var folder_mode := false
 var collection_mode := false
 var busy := false
@@ -23,7 +24,8 @@ func capture(library: LibraryView, selected: Dictionary) -> void:
 	offset = library.offset
 	has_more = library.has_more
 	search = library.search
-	library_id = library.parent_id()
+	library_id = library.library_id if not library.collection_mode else ""
+	parent_id = library.parent_id()
 	folder_mode = library.folder_mode
 	collection_mode = library.collection_mode
 
@@ -49,6 +51,6 @@ func step(direction: int, api: JellyfinClient) -> Dictionary:
 	return {"item": items[index]}
 
 func _fetch_page(api: JellyfinClient) -> Dictionary:
-	if collection_mode: return await api.collection_items(search, offset, library_id, true)
-	if folder_mode: return await api.folder_items(search, offset, library_id)
-	return await api.library(search, offset, library_id)
+	if collection_mode: return await api.collection_items(search, offset, parent_id, true)
+	if folder_mode: return await api.folder_items(search, offset, parent_id)
+	return await api.library(search, offset, parent_id)
