@@ -3,6 +3,9 @@ extends RefCounted
 
 enum Mode { SCREEN, EQUIRECTANGULAR, EQUIRECTANGULAR_180 }
 
+static func has_vr180_name(source: Dictionary, item: Dictionary) -> bool:
+	return str(source.get("Path", "")).get_file().containsn("VR180") or str(source.get("Name", "")).containsn("VR180") or str(item.get("Name", "")).containsn("VR180")
+
 static func detect(source: Dictionary) -> Mode:
 	var filename := str(source.get("Path", "")).get_file()
 	var pattern := RegEx.new()

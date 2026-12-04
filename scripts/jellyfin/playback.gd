@@ -132,6 +132,7 @@ func open(selected: Dictionary, transcode: bool = false, continuing: bool = fals
 			return
 		if not is_hls(): start_ms = 0
 	if library_id.is_empty() and settings != null and settings.has_library_playback_defaults() \
+			and not VideoProjection.has_vr180_name(source, item) \
 			and Stereo.detected_mode(source) < 0 and VideoProjection.detect(source) == VideoProjection.Mode.SCREEN:
 		var resolved_library := await resolve_library(_library_item_id(), ["movies", "tvshows"])
 		if current != generation: return

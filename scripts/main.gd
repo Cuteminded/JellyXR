@@ -674,8 +674,10 @@ func _play_stream(url: String, source: Dictionary, start_ms: int) -> void:
 	await video.open(url, api.authorization(), start_ms)
 
 func _apply_video_presentation(source: Dictionary) -> void:
+	var vr180 := VideoProjection.has_vr180_name(source, session.item)
 	var stereo := Stereo.detected_mode(source)
-	var projection := VideoProjection.detect(source)
+	if stereo < 0 and vr180: stereo = Stereo.Mode.FULL_SBS
+	var projection := VideoProjection.Mode.EQUIRECTANGULAR_180 if vr180 else VideoProjection.detect(source)
 	if stereo < 0 and projection == VideoProjection.Mode.SCREEN:
 		var preferences := settings.library_preferences(session.library_id)
 		stereo = preferences.stereo

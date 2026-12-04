@@ -149,6 +149,15 @@ func check_library_playback_defaults(app: Node) -> void:
 		api.format = format
 		await app.session.open({"Id": "video"})
 		check(app.mode == Stereo.detect(format) and app.projection_mode == VideoProjection.detect(format), "Known metadata or a filename flag takes priority over both library defaults.")
+	api.format = {"Path": "Beach.VR180.FSBS.mp4", "Video3DFormat": "HalfTopAndBottom"}
+	await app.session.open({"Id": "video"})
+	check(app.mode == Stereo.Mode.HALF_TOP_BOTTOM and app.projection_mode == VideoProjection.Mode.EQUIRECTANGULAR_180, "Jellyfin stereo metadata takes priority over VR180 filename detection.")
+	api.format = {}
+	await app.session.open({"Id": "video", "Name": "Beach (VR180)"})
+	check(app.mode == Stereo.Mode.FULL_SBS and app.projection_mode == VideoProjection.Mode.EQUIRECTANGULAR_180, "A VR180 item title selects 180 Full SBS.")
+	api.format = {"Name": "vr180 version"}
+	await app.session.open({"Id": "video"})
+	check(app.mode == Stereo.Mode.FULL_SBS and app.projection_mode == VideoProjection.Mode.EQUIRECTANGULAR_180, "A VR180 version name selects 180 Full SBS.")
 	check(api.ancestry_requests == 1, "Tagged videos skip the library lookup.")
 	api.format = {}
 	api.library_id = "flat"
@@ -212,9 +221,9 @@ func check_panoramic_controls(app: Node) -> void:
 	check(app.player_overlay.basis.is_equal_approx(Basis.IDENTITY), "Screen controls retain their local orientation")
 
 func check_180_playback(app: Node) -> void:
-	await app._play_stream("", {"Path": "Beach.VR180.FSBS.mp4"}, 0)
+	await app._play_stream("", {"Path": "Beach (vr180).mp4"}, 0)
 	check(app.world.panoramic and is_equal_approx(app.world.panorama_angle, PI), "180 stream creates a hemisphere")
-	check(app.mode == Stereo.Mode.FULL_SBS, "180 stream retains automatic stereo detection")
+	check(app.mode == Stereo.Mode.FULL_SBS, "A VR180 filename selects Full SBS without a separate stereo tag")
 	check(app.screen.mesh == null and not app.cinema.visible, "180 hides the screen and cinema")
 	var arrays: Array = app.world.panorama.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
