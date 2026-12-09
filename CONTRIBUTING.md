@@ -1,12 +1,14 @@
 # Contributing to jellyXR
 
-Contributions can include bug fixes, playback improvements, VR controls, tests, and documentation. Reports of problems you find while using jellyXR are also welcome.
+The best way to help jellyXR is to report bugs, request features, and share feedback through the repository's issues. We prefer discussing problems and ideas there before anyone starts changing the code.
 
-Read the [README](README.md) for the project's scope and current limitations, and [Build from source](DEVELOPMENT.md) for setup, build commands, tests, and the code layout.
+We are still making substantial changes ourselves, and we are not yet happy with how some parts are implemented. 
+Those parts may be reworked or replaced. Starting with an issue helps avoid duplicate work or contributions to code we are already planning to change.
+
 
 ## Report a bug
 
-Search the repository's issues before opening a new one. Include:
+Include:
 
 - The jellyXR build or commit you used.
 - Your operating system, headset, and OpenXR runtime, where applicable.
@@ -17,40 +19,24 @@ Search the repository's issues before opening a new one. Include:
 
 For playback problems, include the container format, video and audio codecs, resolution, frame rate, HDR format, and stereo or panoramic layout. If you know whether Jellyfin played the file directly or converted it, include that too.
 
-Remove passwords, access tokens, and private server details from logs before posting them. A short sample you have permission to share can help reproduce a playback problem.
+Remove passwords, access tokens, and private server details from logs before posting them.
 
-## Propose a feature
+## Request a feature
 
-Before implementing a large change, open an issue. Explain what you want to do in the app, what gets in the way, and how the change would help. Include any platform or headset requirements.
+[Open an issue](https://github.com/Cuteminded/JellyXR/issues/new/choose) describing what you want to do in the app, what gets in the way, and how the feature would help. Include any platform or headset requirements. Screenshots or examples can help explain your idea.
 
-Small fixes and documentation corrections can go straight into a pull request.
+## Help with existing issues
 
-## Make a change
+You can help by checking whether a reported bug also happens on your setup or testing a fix when asked. Share the jellyXR version, platform, headset, and runtime you used, along with what you observed.
 
-Fork the repository and create a branch for your change. Keep each pull request focused on one problem so reviewers can understand and test it.
+Documentation errors and unclear instructions are welcome as issues too. Link to the relevant page and explain what is wrong or missing.
 
-Follow the style of the surrounding code. Use clear names and keep functions small. Add comments when the code cannot explain the reason for a decision. Write code, comments, and documentation in English.
+## Code contributions
 
-Update the documentation when you change setup steps, controls, or app behaviour. Keep generated builds, downloaded dependencies, credentials, and local editor settings out of your commits.
+Please open an issue before starting a code change or submitting a pull request, including small fixes. We prefer **Bug reports** and **Feature requests**.
 
-## Test your change
-
-Run the checks that cover the code you changed. The [development guide](DEVELOPMENT.md) lists the core, HTTP, decoder, streaming, and headset tests. Add a regression test when it can reproduce the bug or check the new behaviour.
-
-Desktop preview with `--xr-mode off` can check layout and library navigation, but cannot verify VR comfort, tracking, controller behaviour, stereo output, or video playback. Decoder and streaming tests check playback without a headset and cannot verify how it looks or behaves in VR.
-
-For headset tests, record the platform, headset, and runtime you used, and state in the pull request if you could not test an affected platform.
-
-Before submitting, check for whitespace errors:
-
-```sh
-git diff --check
-```
-
-## Open a pull request
-
-Explain the problem and what your change does, link any related issue, and list the checks you ran with their results. Include screenshots for visible UI changes and describe any testing that still needs hardware.
+If you would like to work on a change yourself, mention that in the issue and wait until we have agreed on the approach. Discussing it first helps avoid spending time on a pull request we may not accept.
 
 ## Licence
 
-Submit code contributions under the project's Apache-2.0 licence. Include the licence, attribution, and source of any new assets or dependencies. See [Licence and attribution](LICENSING.md) and the full [licence text](LICENSE).
+Submit agreed code contributions under the project's Apache-2.0 licence. Include the licence, attribution, and source of any new assets or dependencies.
