@@ -36,7 +36,8 @@ protected:
     static void _bind_methods();
 
 private:
-    godot::String initialize(int64_t start_ms);
+    godot::String open_stream(godot::String url, godot::String authorization, int64_t start_ms, int64_t bitrate, bool allow_gpu_rendering);
+    godot::String initialize(int64_t start_ms, bool allow_gpu_rendering);
     bool update_size();
     bool upload_frame();
     void fallback_to_software();
@@ -66,7 +67,6 @@ private:
     double volume = 1.0;
     bool buffering = false;
     bool seeking = false;
-    bool software_only = false;
     godot::String current_url;
     godot::String current_authorization;
     int64_t current_bitrate = 0;

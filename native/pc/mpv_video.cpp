@@ -71,16 +71,14 @@ JellyXRMpv::~JellyXRMpv() {
     shutdown();
 }
 
-String JellyXRMpv::initialize(int64_t start_ms) {
+String JellyXRMpv::initialize(int64_t start_ms, bool allow_gpu_rendering) {
     log_video_stats = OS::get_singleton()->get_environment("JELLYXR_VIDEO_STATS") == "1";
     last_diagnostics_time = playback_time_ms();
     player = mpv_create();
     if (!player) return "Could not create the PC video decoder.";
     const int64_t buffer_budget = PlaybackBuffer::memory_budget(available_ram());
-    const bool use_opengl = !software_only &&
-        OS::get_singleton()->get_environment("JELLYXR_PC_RENDERER") != "software" && hardware_opengl_available();
-    if (!software_only && OS::get_singleton()->get_environment("JELLYXR_PC_RENDERER") != "software" &&
-            DisplayServer::get_singleton()->get_name() != "headless" &&
+    const bool use_opengl = allow_gpu_rendering && hardware_opengl_available();
+    if (allow_gpu_rendering && DisplayServer::get_singleton()->get_name() != "headless" &&
             RenderingServer::get_singleton()->get_current_rendering_driver_name() == "vulkan") {
         vulkan_renderer.instantiate();
         if (vulkan_renderer->start(current_url, current_authorization, start_ms, buffer_budget, current_bitrate) < 0) {
@@ -138,11 +136,16 @@ String JellyXRMpv::initialize(int64_t start_ms) {
 }
 
 String JellyXRMpv::open_video(String url, String authorization, int64_t start_ms, int64_t bitrate) {
+    const bool allow_gpu_rendering = OS::get_singleton()->get_environment("JELLYXR_PC_RENDERER") != "software";
+    return open_stream(url, authorization, start_ms, bitrate, allow_gpu_rendering);
+}
+
+String JellyXRMpv::open_stream(String url, String authorization, int64_t start_ms, int64_t bitrate, bool allow_gpu_rendering) {
     shutdown();
     current_url = url;
     current_authorization = authorization;
     current_bitrate = bitrate;
-    String error = initialize(start_ms);
+    String error = initialize(start_ms, allow_gpu_rendering);
     if (!error.is_empty()) {
         shutdown();
         return error;
@@ -282,12 +285,8 @@ int JellyXRMpv::active_decode_support() const {
 
 void JellyXRMpv::fallback_to_software() {
     UtilityFunctions::print("PC video: falling back to software. ", playback_diagnostics());
-    String url = current_url;
-    String authorization = current_authorization;
-    int64_t resume_at = position;
-    bool was_paused = paused;
-    software_only = true;
-    String error = open_video(url, authorization, resume_at, current_bitrate);
+    const bool was_paused = paused;
+    String error = open_stream(current_url, current_authorization, position, current_bitrate, false);
     if (!error.is_empty()) { emit_signal("failed", error); return; }
     if (was_paused) set_paused(true);
 }
