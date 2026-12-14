@@ -53,10 +53,10 @@ func run_checks() -> void:
 	var api := FixtureApi.new()
 	app.api.free()
 	app.api = api
-	app.session_store = FixtureSessionStore.new()
+	app.auth.session_store = FixtureSessionStore.new()
 	root.add_child(app)
 	app.set_process(false)
-	await app._load_libraries()
+	await app.navigation.load_libraries()
 	app.shell.buttons["collections"].pressed.emit()
 	var library: LibraryView = app.page.get_child(0)
 	assert(library.collection_mode and library.parent_id() == "collections")

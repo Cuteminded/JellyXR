@@ -67,7 +67,7 @@ func run_checks() -> void:
 	tracker.set_pose(&"aim", Transform3D.IDENTITY, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 	await process_frame
 	tracker.set_input(&"grip_click", true)
-	app._recenter_video()
+	app.display.recenter_video()
 	assert(app.world.moving_controller == null, "Recentering releases the screen")
 	tracker.set_input(&"grip_click", false)
 	app.screen.hide()

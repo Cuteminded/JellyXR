@@ -84,16 +84,16 @@ func check_environment_switching() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	app.settings = FixtureSettings.new()
 	root.add_child(app)
-	check(not app.cinema.visible, "Void starts without cinema geometry.")
+	check(not app.world.cinema.visible, "Void starts without cinema geometry.")
 	app.api.token = "fixture"
 	app.shell.set_signed_in(true)
-	app._screen_settings()
+	app.navigation.show_settings()
 	var view: SettingsView = app.page.get_child(0)
 	var cinema_choice: CheckBox = view.environment_buttons["Cinema"]
 	cinema_choice.button_pressed = true
 	cinema_choice.pressed.emit()
-	check(app.cinema.visible and app.settings.environment == "Cinema", "Selecting Cinema shows the cinema immediately.")
-	var projection: Transform3D = app.cinema.projection_transform()
+	check(app.world.cinema.visible and app.settings.environment == "Cinema", "Selecting Cinema shows the cinema immediately.")
+	var projection: Transform3D = app.world.cinema.projection_transform()
 	check(app.screen.global_transform.is_equal_approx(projection), "The video must be mounted on the cinema's front screen.")
 	check(app.screen.global_basis.y.is_equal_approx(Vector3.UP), "The mounted screen stays upright.")
 	var movie_size: Vector3 = app.screen.mesh.get_aabb().size
@@ -101,48 +101,48 @@ func check_environment_switching() -> void:
 	app.settings.distance = 1.5
 	app.settings.height = -2.0
 	app.settings.curvature = 1.2
-	app._position_screen()
-	app._resize_screen()
+	app.display.position_screen()
+	app.display.resize()
 	check(app.screen.global_transform.is_equal_approx(projection) and app.screen.mesh.get_aabb().size.is_equal_approx(movie_size), "Void screen adjustments must not move or resize the Cinema projection.")
-	app.camera.position += Vector3(0.3, 0.1, 0.2)
-	app.camera.rotation = Vector3(0.25, 0.4, 0.1)
-	app._position_screen()
+	app.world.camera.position += Vector3(0.3, 0.1, 0.2)
+	app.world.camera.rotation = Vector3(0.25, 0.4, 0.1)
+	app.display.position_screen()
 	check(app.screen.global_transform.is_equal_approx(projection), "Head movement must not move the mounted movie screen.")
-	app._recenter()
-	check(app.screen.global_transform.is_equal_approx(app.cinema.projection_transform()) and app.screen.global_basis.y.is_equal_approx(Vector3.UP), "Recenter keeps the movie attached to an upright cinema screen.")
+	app.display.recenter()
+	check(app.screen.global_transform.is_equal_approx(app.world.cinema.projection_transform()) and app.screen.global_basis.y.is_equal_approx(Vector3.UP), "Recenter keeps the movie attached to an upright cinema screen.")
 	var slider: HSlider = view.screen_dimensions.get_child(0).get_child(1)
 	check(not slider.editable, "Void position controls are disabled in Cinema.")
 	var low_res_choice: CheckBox = view.environment_buttons["Theatre"]
 	low_res_choice.button_pressed = true
 	low_res_choice.pressed.emit()
-	check(app.cinema.low_res and app.cinema.low_resolution != null and app.cinema.interior == null, "Theatre shows the original cinema without instantiating the detailed interior.")
-	check(app.screen.global_transform.is_equal_approx(app.cinema.projection_transform()), "Theatre mounts the video on its own screen.")
-	check(app.cinema.global_basis.y.is_equal_approx(Vector3.UP), "Switching cinema quality preserves upright recentering.")
-	check(app.cinema.video_size(16.0 / 9.0).x > CinemaEnvironment.SCREEN_SIZE.x, "Theatre preserves the original larger screen dimensions.")
+	check(app.world.cinema.low_res and app.world.cinema.low_resolution != null and app.world.cinema.interior == null, "Theatre shows the original cinema without instantiating the detailed interior.")
+	check(app.screen.global_transform.is_equal_approx(app.world.cinema.projection_transform()), "Theatre mounts the video on its own screen.")
+	check(app.world.cinema.global_basis.y.is_equal_approx(Vector3.UP), "Switching cinema quality preserves upright recentering.")
+	check(app.world.cinema.video_size(16.0 / 9.0).x > CinemaEnvironment.SCREEN_SIZE.x, "Theatre preserves the original larger screen dimensions.")
 	var part_count := 0
 	var batch_count := 0
-	for child in app.cinema.low_resolution.get_children():
+	for child in app.world.cinema.low_resolution.get_children():
 		if child is MultiMeshInstance3D:
 			part_count += child.multimesh.instance_count
 			batch_count += 1
 	check(part_count > 400 and batch_count < 40, "The original Theatre geometry retains its instanced seats and architecture.")
-	app._recenter()
-	check(app.screen.global_transform.is_equal_approx(app.cinema.projection_transform()), "Theatre recenter keeps the screen mounted.")
+	app.display.recenter()
+	check(app.screen.global_transform.is_equal_approx(app.world.cinema.projection_transform()), "Theatre recenter keeps the screen mounted.")
 	slider = view.screen_dimensions.get_child(0).get_child(1)
 	check(not slider.editable, "Theatre also disables floating screen adjustments.")
 	cinema_choice.button_pressed = true
 	cinema_choice.pressed.emit()
-	check(not app.cinema.low_res and app.cinema.low_resolution == null and app.cinema.interior != null, "Switching back restores the detailed cinema and releases Theatre geometry.")
+	check(not app.world.cinema.low_res and app.world.cinema.low_resolution == null and app.world.cinema.interior != null, "Switching back restores the detailed cinema and releases Theatre geometry.")
 	var reset: Button = view.reset_screen_button
 	reset.pressed.emit()
-	check(app.cinema.visible and app.settings.environment == "Cinema", "Screen reset preserves the separate environment choice.")
-	var last_view: Transform3D = app.camera.global_transform
-	app.camera.position += Vector3(0.4, 0.1, 0.2)
-	app.camera.rotate_y(0.5)
+	check(app.world.cinema.visible and app.settings.environment == "Cinema", "Screen reset preserves the separate environment choice.")
+	var last_view: Transform3D = app.world.camera.global_transform
+	app.world.camera.position += Vector3(0.4, 0.1, 0.2)
+	app.world.camera.rotate_y(0.5)
 	var void_choice: CheckBox = view.environment_buttons["Void"]
 	void_choice.button_pressed = true
 	void_choice.pressed.emit()
-	check(not app.cinema.visible and app.settings.environment == "Void", "The Environment page can return to Void.")
+	check(not app.world.cinema.visible and app.settings.environment == "Void", "The Environment page can return to Void.")
 	var floating_position := last_view.origin - last_view.basis.z * 3.0 - last_view.basis.y * 0.2
 	check(app.screen.global_transform.is_equal_approx(Transform3D(last_view.basis, floating_position)), "Returning to Void restores the floating screen relative to the last recenter.")
 	app.queue_free()
@@ -152,8 +152,8 @@ func check_environment_switching() -> void:
 	low_res_app.settings = FixtureSettings.new()
 	low_res_app.settings.environment = "Theatre"
 	root.add_child(low_res_app)
-	check(low_res_app.cinema.visible and low_res_app.cinema.low_res and low_res_app.cinema.interior == null, "Starting with saved Theatre uses only the original cinema geometry.")
-	check(low_res_app.screen.global_transform.is_equal_approx(low_res_app.cinema.projection_transform()), "A saved Theatre selection starts with the video correctly mounted.")
+	check(low_res_app.world.cinema.visible and low_res_app.world.cinema.low_res and low_res_app.world.cinema.interior == null, "Starting with saved Theatre uses only the original cinema geometry.")
+	check(low_res_app.screen.global_transform.is_equal_approx(low_res_app.world.cinema.projection_transform()), "A saved Theatre selection starts with the video correctly mounted.")
 	low_res_app.queue_free()
 	await process_frame
 

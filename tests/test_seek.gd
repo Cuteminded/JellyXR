@@ -27,38 +27,37 @@ func run_checks() -> void:
 	var session := FakeSession.new()
 	app.add_child(video)
 	app.add_child(session)
-	app.video = video
-	app.session = session
+	app.playback.video = video
+	app.playback.session = session
 	session.source = {"RunTimeTicks": 72000000000}
-	app.playing = true
-	app.decoder_ready = true
-	await app._seek_to(80000)
+	app.playback.state = app.playback.PlaybackState.PLAYING
+	await app.playback.seek_to(80000)
 	assert(video.last_seek == 80000, "Direct play seeks the native decoder")
 	session.method = "Transcode"
 	session.source["TranscodingUrl"] = "/Videos/fixture/master.m3u8?MediaSourceId=fixture"
-	await app._seek_to(95000)
+	await app.playback.seek_to(95000)
 	assert(video.last_seek == 95000, "HLS seeks the full movie timeline in the decoder")
 	assert(session.opened_at == -1 and session.stopped_at == -1, "HLS seeking keeps the current stream open")
 	session.position_ticks = 450000000
 	await app._play_stream("https://fixture.invalid/master.m3u8", {}, 45000)
 	assert(video.opened_at == 45000, "HLS resume passes the absolute movie position to the decoder")
-	assert(app.reporting.offset_ticks == 0, "HLS progress does not add the resume position twice")
-	app.decoder_ready = true
+	assert(app.playback.reporting.offset_ticks == 0, "HLS progress does not add the resume position twice")
+	app.playback.state = app.playback.PlaybackState.PLAYING
 	video.paused = true
-	await app._seek_to(10000)
+	await app.playback.seek_to(10000)
 	assert(video.last_seek == 10000 and video.paused, "HLS can seek backward while preserving pause")
 	session.method = "DirectStream"
-	await app._seek_to(20000)
+	await app.playback.seek_to(20000)
 	assert(video.last_seek == 20000 and session.opened_at == -1 and session.stopped_at == -1, "DirectStream HLS seeks in the active decoder")
 	session.method = "Transcode"
 	session.source.erase("TranscodingUrl")
-	app.reporting.offset_ticks = 6000000000
+	app.playback.reporting.offset_ticks = 6000000000
 	video.paused = true
-	await app._seek_to(90000)
+	await app.playback.seek_to(90000)
 	assert(session.stopped_at == 6300000000, "Stop reporting includes the transcode offset")
 	assert(session.opened_at == 900000000, "Transcode seeking requests the absolute movie time, including before the old stream start")
-	assert(app.seek_paused and app.seeking, "Paused state survives the stream restart")
-	assert(app._duration_ms() == 7200000, "Total duration comes from the movie rather than a shortened stream")
-	app.playing = false
+	assert(app.playback.seek_paused and app.playback.seeking, "Paused state survives the stream restart")
+	assert(app.playback.duration_ms() == 7200000, "Total duration comes from the movie rather than a shortened stream")
+	app.playback.state = app.playback.PlaybackState.IDLE
 	print("Playback seek checks: PASS")
 	quit()

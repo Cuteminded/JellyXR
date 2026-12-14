@@ -65,9 +65,9 @@ func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
-	app.video.queue_free()
+	app.playback.video.queue_free()
 	app.api.queue_free()
-	app.session.queue_free()
+	app.playback.session.queue_free()
 	var api := FixtureApi.new()
 	api.user_id = "user"
 	api.token = "fixture"
@@ -77,8 +77,8 @@ func run_checks() -> void:
 	app.add_child(video)
 	app.add_child(session)
 	app.api = api
-	app.video = video
-	app.session = session
+	app.playback.video = video
+	app.playback.session = session
 	app.shell.set_signed_in(true)
 	video.ended.connect(app._ended)
 
@@ -118,10 +118,10 @@ func run_checks() -> void:
 	var opens := session.opened.size()
 	video.ended.emit()
 	await settle()
-	check(not app.playing and session.opened.size() == opens, "The final part stops without looping")
+	check(not app.playback.active and session.opened.size() == opens, "The final part stops without looping")
 	check(app.page.get_child(0) is DetailsView and app.page.get_child(0).item.Id == "movie" and api.detail_calls == ["movie"], "The final part returns to the parent movie details")
 
-	app._clear_page()
+	app.navigation.clear_page()
 	app.shell.heading.text = "Movie details"
 	var view := DetailsView.new()
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -154,7 +154,7 @@ func run_checks() -> void:
 	opens = session.opened.size()
 	video.ended.emit()
 	await settle()
-	check(session.opened.size() == opens and not app.playing, "Manual Stop prevents continuation even if a late ended signal arrives")
+	check(session.opened.size() == opens and not app.playback.active, "Manual Stop prevents continuation even if a late ended signal arrives")
 
 	api.fail_parts = true
 	view.movie_parts_view.load_parts()
@@ -178,7 +178,7 @@ func run_checks() -> void:
 	session.hold_stop = true
 	video.ended.emit()
 	await settle()
-	app._screen_settings()
+	app.navigation.show_settings()
 	opens = session.opened.size()
 	session.release_stop.emit()
 	await settle()
@@ -186,11 +186,11 @@ func run_checks() -> void:
 	session.hold_stop = false
 	api.fail_parts = true
 	await app._start(api.movie)
-	check(not app.playing and "Could not load movie parts" in app.status.text, "Playback preparation failures show an error without starting a partial sequence")
+	check(not app.playback.active and "Could not load movie parts" in app.status.text, "Playback preparation failures show an error without starting a partial sequence")
 	api.fail_parts = false
 	await app._start(MovieParts.select(result.data.Items, 1, "movie"))
 	await app._stop()
-	check(app.page.get_child(0) is DetailsView and app.page.get_child(0).item.Id == "movie" and not app.playing, "Stopping an additional part returns to its parent movie details")
+	check(app.page.get_child(0) is DetailsView and app.page.get_child(0).item.Id == "movie" and not app.playback.active, "Stopping an additional part returns to its parent movie details")
 	app.queue_free()
 	await process_frame
 	print("Movie parts checks: ", "PASS" if failures == 0 else str(failures) + " failures")

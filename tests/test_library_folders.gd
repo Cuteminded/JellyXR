@@ -93,15 +93,15 @@ func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
-	app.libraries_loaded = true
+	app.navigation.libraries_loaded = true
 	app.api.server = "http://127.0.0.1:18964"
 	app.shell.set_libraries([{"Id": "library", "Name": "Music videos", "CollectionType": "musicvideos"}])
 	var path := [{"Id": "folder", "Name": "Trips", "Type": "Folder"}]
-	app._open_library("library", "Music videos", path)
+	app.navigation.open_library("library", "Music videos", path)
 	assert(app.page.get_child(0).folder_mode and app.page.get_child(0).parent_id() == "folder")
-	app._show_library()
+	app.navigation.show_library()
 	assert(app.page.get_child(0).parent_id() == "folder", "Returning from details or playback preserves the directory")
-	app._open_library("library", "Music videos")
+	app.navigation.open_library("library", "Music videos")
 	assert(app.page.get_child(0).parent_id() == "library", "Sidebar navigation opens the library root")
 	app.free()
 	print("Library folder checks: PASS")

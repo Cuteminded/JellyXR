@@ -181,47 +181,46 @@ func check_app_switching() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
-	app.video.queue_free()
+	app.playback.video.queue_free()
 	var video := FixtureVideo.new()
 	app.add_child(video)
-	app.video = video
-	video.prepared.connect(app._video_prepared)
+	app.playback.video = video
+	video.prepared.connect(app.playback.video_prepared)
 	app.api.queue_free()
 	var api := FixtureApi.new()
 	api.server = "https://fixture.invalid"
 	app.add_child(api)
 	app.api = api
-	app.session.api = api
-	app.playing = true
-	app.decoder_ready = true
-	app.session.item = {"Id": "item"}
-	app.session.source = {"Id": "source"}
-	app.session.media_source_id = "source"
+	app.playback.session.api = api
+	app.playback.state = app.playback.PlaybackState.PLAYING
+	app.playback.session.item = {"Id": "item"}
+	app.playback.session.source = {"Id": "source"}
+	app.playback.session.media_source_id = "source"
 	video.paused = true
 	app._show_tracks("Audio")
-	await app._select_audio(2)
+	await app.playback.select_audio(2)
 	check(video.paused and video.position == 42000, "Changing audio preserves pause state and the current position")
 	check(app.player_overlay.quick_access.tracks_menu.visible and not app.panel.visible, "Audio switching keeps Quick Access open without rebuilding the library")
-	check(app.session.audio_index == 2 and not app.seeking, "A prepared replacement stream completes the track change")
-	app.session.active_playback_mode = "original"
-	await app._select_audio(2)
-	check(api.bodies.back().AudioStreamIndex == 2 and app.session.method == "DirectStream" and video.paused, "Original audio switching preserves the playback mode and pause state")
-	app.session.active_playback_mode = "auto"
-	await app._select_subtitle(5)
-	check(app.session.burn_subtitles and app.subtitles.index == 5 and video.paused, "Picture subtitle selection restarts playback and preserves pause")
-	await app._select_subtitle(-1)
-	check(not app.session.burn_subtitles and app.subtitles.index == -1 and video.paused, "Turning off burned-in subtitles reopens a stream without them")
+	check(app.playback.session.audio_index == 2 and not app.playback.seeking, "A prepared replacement stream completes the track change")
+	app.playback.session.active_playback_mode = "original"
+	await app.playback.select_audio(2)
+	check(api.bodies.back().AudioStreamIndex == 2 and app.playback.session.method == "DirectStream" and video.paused, "Original audio switching preserves the playback mode and pause state")
+	app.playback.session.active_playback_mode = "auto"
+	await app.playback.select_subtitle(5)
+	check(app.playback.session.burn_subtitles and app.playback.subtitles.index == 5 and video.paused, "Picture subtitle selection restarts playback and preserves pause")
+	await app.playback.select_subtitle(-1)
+	check(not app.playback.session.burn_subtitles and app.playback.subtitles.index == -1 and video.paused, "Turning off burned-in subtitles reopens a stream without them")
 	app.player_overlay.show_menu("audio")
 	var choices: PlayerTracksMenu = app.player_overlay.quick_access.tracks_menu
 	check(not choices.buttons[2].disabled, "Track choices become available again when replacement playback is prepared")
 	api.wait_for_frame = true
-	app._select_audio(2)
+	app.playback.select_audio(2)
 	app.player_overlay.close_menu()
 	for frame in range(6): await process_frame
-	check(not app.player_overlay.quick_access.visible and not app.seeking, "An asynchronous track change does not reopen a dismissed Quick Access panel")
+	check(not app.player_overlay.quick_access.visible and not app.playback.seeking, "An asynchronous track change does not reopen a dismissed Quick Access panel")
 	var many_streams: Array = []
 	for index in range(24): many_streams.append({"Type": "Audio", "Index": index, "DisplayTitle": "Audio track %d with a longer display title" % index})
-	app.session.source["MediaStreams"] = many_streams
+	app.playback.session.source["MediaStreams"] = many_streams
 	app._show_tracks("Audio")
 	await process_frame
 	await process_frame
@@ -231,8 +230,8 @@ func check_app_switching() -> void:
 	check(app.player_overlay.quick_access.get_global_rect().end.y < app.player_overlay.submenu_buttons["audio"].get_global_rect().position.y, "Long track lists keep the player buttons accessible")
 	check(app.player_overlay.quick_access.get_global_rect().position.y >= 0, "The combined audio menu fits inside the player viewport with long track lists")
 	check(app.player_overlay.volume_control.is_visible_in_tree(), "Volume stays accessible while the audio track list scrolls")
-	app.session.started = false
+	app.playback.session.started = false
 	await app._stop(false)
-	check(app.subtitles.index == -1 and app.subtitle_overlay.text.is_empty(), "Stopping clears subtitle display and selection")
+	check(app.playback.subtitles.index == -1 and app.subtitle_overlay.text.is_empty(), "Stopping clears subtitle display and selection")
 	app.queue_free()
 	await process_frame

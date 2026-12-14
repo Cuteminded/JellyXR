@@ -108,31 +108,30 @@ func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
-	app.video.queue_free()
-	app.video = FixtureVideo.new()
-	app.add_child(app.video)
-	app.session.queue_free()
-	app.session = FixtureSession.new()
-	app.add_child(app.session)
+	app.playback.video.queue_free()
+	app.playback.video = FixtureVideo.new()
+	app.add_child(app.playback.video)
+	app.playback.session.queue_free()
+	app.playback.session = FixtureSession.new()
+	app.add_child(app.playback.session)
 	app.settings.controller_bindings.assign("right_hand/grip_click", "pause")
 	app.world._controller_button_pressed("grip_click", &"right_hand")
-	check(not app.video.paused, "Play/pause does nothing without active playback")
-	app.playing = true
-	app.decoder_ready = true
+	check(not app.playback.video.paused, "Play/pause does nothing without active playback")
+	app.playback.state = app.playback.PlaybackState.PLAYING
 	app.world._controller_button_pressed("grip_click", &"right_hand")
-	check(app.video.paused, "Remapped play/pause reaches the player")
+	check(app.playback.video.paused, "Remapped play/pause reaches the player")
 	app.world._controller_button_pressed("grip_click", &"right_hand")
-	check(not app.video.paused, "The shortcut resumes playback")
-	app.seeking = true
+	check(not app.playback.video.paused, "The shortcut resumes playback")
+	app.playback.state = app.playback.PlaybackState.SEEKING
 	app.world._controller_button_pressed("grip_click", &"right_hand")
-	check(not app.video.paused, "Seeking blocks the shortcut")
-	app.seeking = false
-	app.photo_active = true
+	check(not app.playback.video.paused, "Seeking blocks the shortcut")
+	app.playback.state = app.playback.PlaybackState.PLAYING
+	app.photos.active = true
 	app.world._controller_button_pressed("grip_click", &"right_hand")
-	check(not app.video.paused, "Viewing a photo blocks the shortcut")
-	app.photo_active = false
+	check(not app.playback.video.paused, "Viewing a photo blocks the shortcut")
+	app.photos.active = false
 	app.settings.controller_bindings.assign("right_hand/grip_click", "recenter")
-	app.camera.position.x += 1.0
+	app.world.camera.position.x += 1.0
 	var previous_position: Vector3 = app.panel.global_position
 	app.world._controller_button_pressed("grip_click", &"right_hand")
 	check(not app.panel.global_position.is_equal_approx(previous_position), "Remapped recenter moves the menu with the viewer")
@@ -141,7 +140,7 @@ func run_checks() -> void:
 	app.viewport.size = Vector2i(1536, 960)
 	app.api.token = "fixture"
 	app.shell.set_signed_in(true)
-	app._screen_settings()
+	app.navigation.show_settings()
 	var settings_view: SettingsView
 	for child in app.page.get_children():
 		if child is SettingsView: settings_view = child
@@ -163,7 +162,7 @@ func run_checks() -> void:
 	quit(0 if failures == 0 else 1)
 
 func check_seek_shortcuts(app: Node) -> void:
-	var video: FixtureVideo = app.video
+	var video: FixtureVideo = app.playback.video
 	app.settings.controller_bindings.assign("left_hand/grip_click", "back")
 	app.settings.controller_bindings.assign("right_hand/grip_click", "forward")
 	app.player_overlay.hide()
@@ -171,15 +170,15 @@ func check_seek_shortcuts(app: Node) -> void:
 	app.world._controller_button_pressed("grip_click", &"right_hand")
 	check(video.seek_targets == [35000, 45000], "Controller shortcuts seek back and forward by 10 seconds")
 	check(not app.player_overlay.visible, "Seeking with a controller keeps the playback controls hidden")
-	app.seeking = true
+	app.playback.state = app.playback.PlaybackState.SEEKING
 	app.world._controller_button_pressed("grip_click", &"right_hand")
-	app.seeking = false
-	app.photo_active = true
+	app.playback.state = app.playback.PlaybackState.PLAYING
+	app.photos.active = true
 	app.world._controller_button_pressed("grip_click", &"left_hand")
-	app.photo_active = false
-	app.playing = false
+	app.photos.active = false
+	app.playback.state = app.playback.PlaybackState.IDLE
 	app.world._controller_button_pressed("grip_click", &"right_hand")
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PLAYING
 	check(video.seek_targets == [35000, 45000], "Controller shortcuts ignore pending seeks, photos, and inactive playback")
 	app.player_overlay.show()
 	var forward_button: Button = app.player_overlay.controls_row.get_child(3)

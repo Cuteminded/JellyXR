@@ -14,9 +14,9 @@ func capture() -> void:
 			if x % 128 < 3 or y % 128 < 3: color = Color.WHITE
 			image.set_pixel(x, y, color)
 	var grid_texture := ImageTexture.create_from_image(image)
-	app.material.set_shader_parameter("video_texture", grid_texture)
+	app.display.material.set_shader_parameter("video_texture", grid_texture)
 	app.screen.show()
-	app._select_projection(VideoProjection.Mode.EQUIRECTANGULAR)
+	app.display.select_projection(VideoProjection.Mode.EQUIRECTANGULAR)
 	app._show_playback()
 	await create_timer(0.4).timeout
 	await RenderingServer.frame_post_draw
@@ -24,8 +24,8 @@ func capture() -> void:
 	app.player_overlay.hide()
 	image.fill_rect(Rect2i(0, 0, 1024, 256), Color.RED)
 	image.fill_rect(Rect2i(0, 256, 1024, 256), Color.GREEN)
-	app.material.set_shader_parameter("video_texture", ImageTexture.create_from_image(image))
-	app._select_stereo(Stereo.Mode.TOP_BOTTOM)
+	app.display.material.set_shader_parameter("video_texture", ImageTexture.create_from_image(image))
+	app.display.select_stereo(Stereo.Mode.TOP_BOTTOM)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var frame := root.get_texture().get_image()
@@ -34,7 +34,7 @@ func capture() -> void:
 		push_error("Top-bottom left-eye rendering must sample the upper half")
 		quit(1)
 		return
-	app.material.set_shader_parameter("swap_eyes", true)
+	app.display.material.set_shader_parameter("swap_eyes", true)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	frame = root.get_texture().get_image()
@@ -46,7 +46,7 @@ func capture() -> void:
 	if not await check_180_rendering(app, grid_texture): return
 	app.api.token = "fixture"
 	app.shell.set_signed_in(true)
-	app._screen_settings()
+	app.navigation.show_settings()
 	app.viewport.get_parent().show()
 	var settings: SettingsView = app.page.get_child(0)
 	var screen_tab: Button = settings.get_child(0).get_child(1)
@@ -61,16 +61,16 @@ func capture() -> void:
 	quit()
 
 func check_180_rendering(app: Node, texture: Texture2D) -> bool:
-	app._select_stereo(Stereo.Mode.MONO)
-	app.material.set_shader_parameter("swap_eyes", false)
-	app.material.set_shader_parameter("video_texture", texture)
-	app._select_projection(VideoProjection.Mode.EQUIRECTANGULAR_180)
+	app.display.select_stereo(Stereo.Mode.MONO)
+	app.display.material.set_shader_parameter("swap_eyes", false)
+	app.display.material.set_shader_parameter("video_texture", texture)
+	app.display.select_projection(VideoProjection.Mode.EQUIRECTANGULAR_180)
 	app._show_playback()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://dist/180-preview.png")
 	app.player_overlay.hide()
-	app.camera.rotate_y(PI)
+	app.world.camera.rotate_y(PI)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var frame := root.get_texture().get_image()
@@ -79,5 +79,5 @@ func check_180_rendering(app: Node, texture: Texture2D) -> bool:
 		push_error("The view behind a 180 video must stay dark")
 		quit(1)
 		return false
-	app.camera.rotate_y(-PI)
+	app.world.camera.rotate_y(-PI)
 	return true

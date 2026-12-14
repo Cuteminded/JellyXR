@@ -7,10 +7,9 @@ func capture() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
-	app.playing = true
-	app.decoder_ready = true
-	app.session.item = {"Id": "fixture", "Name": "Example movie"}
-	app.session.source = {"DefaultAudioStreamIndex": 1, "MediaStreams": [
+	app.playback.state = app.playback.PlaybackState.PLAYING
+	app.playback.session.item = {"Id": "fixture", "Name": "Example movie"}
+	app.playback.session.source = {"DefaultAudioStreamIndex": 1, "MediaStreams": [
 		{"Type": "Audio", "Index": 1, "DisplayTitle": "English - AAC - Stereo"},
 		{"Type": "Audio", "Index": 2, "DisplayTitle": "Dutch - AC3 - 5.1"},
 		{"Type": "Subtitle", "Index": 3, "DisplayTitle": "English - SDH - SRT", "Codec": "srt"},
@@ -26,7 +25,7 @@ func capture() -> void:
 	app.player_overlay.viewport.get_texture().get_image().save_png("res://dist/quick-audio-preview.png")
 	app.api.token = "preview-only"
 	app.shell.signed_in = true
-	app._screen_settings()
+	app.navigation.show_settings()
 	var view: SettingsView = app.page.get_child(0)
 	view._show_section(4)
 	await create_timer(0.2).timeout
@@ -59,7 +58,7 @@ func capture() -> void:
 
 	app.settings.subtitle_size = 80
 	app.settings.curvature = 1.2
-	app._resize_screen()
+	app.display.resize()
 	app.subtitle_overlay.text = "Large subtitles\nwith three lines\nstay above the controls."
 	await create_timer(0.2).timeout
 	await RenderingServer.frame_post_draw
@@ -71,7 +70,7 @@ func capture() -> void:
 	await process_frame
 	assert(is_equal_approx(app.subtitle_overlay.position.y, preferred_y), "Hiding controls restores the chosen subtitle position")
 	print("Subtitle controls layout checks: PASS")
-	app.playing = false
+	app.playback.state = app.playback.PlaybackState.IDLE
 	app.queue_free()
 	await process_frame
 	quit()

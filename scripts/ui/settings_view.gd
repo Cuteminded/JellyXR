@@ -61,6 +61,9 @@ const SECTION_ICONS := [
 	preload("res://assets/icons/material/account.svg")
 ]
 
+func disable_screen_follow() -> void:
+	if is_instance_valid(follow_switch): follow_switch.set_pressed_no_signal(false)
+
 func _ready() -> void:
 	add_theme_constant_override("separation", 20)
 	_build_navigation()

@@ -66,9 +66,9 @@ func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
-	app.video.queue_free()
+	app.playback.video.queue_free()
 	app.api.queue_free()
-	app.session.queue_free()
+	app.playback.session.queue_free()
 	var api := FixtureApi.new()
 	api.user_id = "user"
 	api.token = "fixture"
@@ -79,8 +79,8 @@ func run_checks() -> void:
 	app.add_child(session)
 	app.api = api
 	app.shell.set_signed_in(true)
-	app.video = video
-	app.session = session
+	app.playback.video = video
+	app.playback.session = session
 	video.ended.connect(app._ended)
 
 	var result := await api.next_episode(api.catalog[0])
@@ -96,7 +96,7 @@ func run_checks() -> void:
 	check(result.data.is_empty(), "An unknown current episode cannot restart the series")
 
 	session.item = api.catalog[0]
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	video.ended.emit()
 	await settle()
 	check(session.stopped_at == 1200000000, "Natural completion reports the full duration")
@@ -115,30 +115,30 @@ func run_checks() -> void:
 	check(indicator.label.text == "Next episode in 4 seconds", "The visible countdown updates each second")
 	indicator.cancel_button.pressed.emit()
 	await create_timer(1.1).timeout
-	check(session.opened.is_empty() and not app.playing, "Cancel autoplay prevents the next episode from opening")
-	check(not indicator.visible and not app.screen.visible and not app.autoplay_pending, "Cancellation removes the countdown from the screen")
+	check(session.opened.is_empty() and not app.playback.active, "Cancel autoplay prevents the next episode from opening")
+	check(not indicator.visible and not app.screen.visible and not app.autoplay.pending, "Cancellation removes the countdown from the screen")
 
 	session.item = api.catalog[1]
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	video.ended.emit()
 	await settle()
 	check(indicator.episode_title.text == "S02 E01 Next season" and indicator.label.text == "Next episode in 5 seconds", "Cross-season playback also shows the countdown")
 	await create_timer(5.2).timeout
 	check(session.opened.size() == 1 and session.opened[0].Id == "third", "The countdown opens the next episode exactly once")
-	check(app.playing, "Autoplay enters playback after the countdown")
-	check(not app.autoplay_pending and indicator.label.text == "Loading video..." and indicator.spinner.visible and not indicator.cancel_button.visible, "Starting the next episode restores the normal loading indicator")
+	check(app.playback.active, "Autoplay enters playback after the countdown")
+	check(not app.autoplay.pending and indicator.label.text == "Loading video..." and indicator.spinner.visible and not indicator.cancel_button.visible, "Starting the next episode restores the normal loading indicator")
 
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	session.item = api.catalog[0]
 	video.ended.emit()
 	await settle()
-	app._screen_settings()
+	app.navigation.show_settings()
 	await create_timer(5.2).timeout
 	check(session.opened.size() == 1 and not indicator.visible, "Navigation cancels the overlay countdown and prevents autoplay")
 
 	api.hold_episodes = true
 	session.item = api.catalog[0]
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	app._show_playback()
 	root.use_xr = true
 	video.ended.emit()
@@ -148,17 +148,17 @@ func run_checks() -> void:
 	app._update_timeline()
 	check(indicator.is_visible_in_tree(), "Timeline updates do not interrupt the next-episode loading indicator")
 	root.use_xr = false
-	app._screen_settings()
+	app.navigation.show_settings()
 	api.release_episodes.emit()
 	await settle()
 	check(app.shell.heading.text == "Settings", "A delayed next-episode response cannot replace a page opened by the user")
 	api.hold_episodes = false
 
 	session.hold_stop = true
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	video.ended.emit()
 	await settle()
-	app._screen_settings()
+	app.navigation.show_settings()
 	call_count = api.calls.size()
 	session.release_stop.emit()
 	await settle()
@@ -166,16 +166,16 @@ func run_checks() -> void:
 	session.hold_stop = false
 
 	api.fail_episodes = true
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	await app._ended()
 	check("Could not load the next episode" in app.status.text, "Lookup failures show a readable error")
 	api.fail_episodes = false
 	session.item = api.catalog[2]
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	await app._ended()
-	check(app.shell.heading.text != "Up next" and not app.playing, "The series finale returns to the library without autoplay")
+	check(app.shell.heading.text != "Up next" and not app.playback.active, "The series finale returns to the library without autoplay")
 	session.item = {"Id": "movie", "Type": "Movie"}
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	call_count = api.calls.filter(func(path: String): return path.begins_with("/Shows/")).size()
 	await app._ended()
 	check(api.calls.filter(func(path: String): return path.begins_with("/Shows/")).size() == call_count, "Movies do not request a next episode")

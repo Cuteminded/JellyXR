@@ -19,6 +19,9 @@ class FixtureApi extends JellyfinClient:
 	func folder_items(term: String = "", start: int = 0, parent: String = "") -> Dictionary:
 		return await library(term, start, parent)
 
+	func extras(_id: String) -> Dictionary:
+		return {"ok": true, "data": {"Items": []}}
+
 	func details(id: String) -> Dictionary:
 		await get_tree().process_frame
 		return {"ok": true, "data": {"Id": id, "Name": "Movie", "Type": "Movie", "MediaSources": []}}
@@ -51,9 +54,9 @@ func run_checks() -> void:
 	var api := FixtureApi.new()
 	app.add_child(api)
 	app.api = api
-	app.libraries_loaded = true
+	app.navigation.libraries_loaded = true
 	app.shell.set_libraries([{"Id": "movies", "Name": "Movies", "CollectionType": "movies"}])
-	app._open_library("movies", "Movies")
+	app.navigation.open_library("movies", "Movies")
 	await settle()
 	var view: LibraryView = app.page.get_child(0)
 	view.field.text = "movie"
@@ -63,7 +66,7 @@ func run_checks() -> void:
 	var saved_scroll := view.scroll.scroll_vertical
 	var saved_count := view.offset
 	check(saved_scroll == 1500, "The fixture scrolls beyond the first page")
-	await app._details({"Id": "20", "Type": "Movie"})
+	await app.navigation.details({"Id": "20", "Type": "Movie"})
 	check(app.page.get_child(0) is DetailsView, "Selecting a movie opens details")
 	app.shell.content_reveal_delay = 0.4
 	app.page.get_child(0).back_button.pressed.emit()
@@ -73,9 +76,9 @@ func run_checks() -> void:
 	view = app.page.get_child(0)
 	check(view.search == "movie" and view.field.text == "movie", "Returning from details restores the search and its input")
 	check(view.offset >= saved_count and view.scroll.scroll_vertical == saved_scroll, "Returning from details reloads the saved pages and restores the exact scroll position")
-	await app._details({"Id": "20", "Type": "Movie"})
+	await app.navigation.details({"Id": "20", "Type": "Movie"})
 	api.fail_next = true
-	app._show_library()
+	app.navigation.show_library()
 	await settle()
 	view = app.page.get_child(0)
 	view.content.get_child(0).pressed.emit()
@@ -84,12 +87,12 @@ func run_checks() -> void:
 	view.refresh("different")
 	await settle()
 	check(view.scroll.scroll_vertical == 0, "A new search starts at the top")
-	app._open_library("movies", "Movies")
+	app.navigation.open_library("movies", "Movies")
 	await settle()
 	view = app.page.get_child(0)
 	check(view.search.is_empty() and view.scroll.scroll_vertical == 0, "Sidebar navigation starts a fresh library visit")
 	app.shell.set_libraries([{"Id": "folders", "Name": "Videos", "CollectionType": "homevideos"}])
-	app._open_library("folders", "Videos")
+	app.navigation.open_library("folders", "Videos")
 	await settle()
 	view = app.page.get_child(0)
 	await load_and_scroll(view, 1300)
@@ -104,8 +107,8 @@ func run_checks() -> void:
 	view.go_up()
 	await settle()
 	check(view.scroll.scroll_vertical == child_scroll, "Going up from a nested folder restores its parent's scroll position")
-	await app._details({"Id": "20", "Type": "Movie"})
-	app._show_library()
+	await app.navigation.details({"Id": "20", "Type": "Movie"})
+	app.navigation.show_library()
 	await settle()
 	view = app.page.get_child(0)
 	check(view.parent_id() == "child" and view.scroll.scroll_vertical == child_scroll, "Returning from details inside a folder restores that folder and position")

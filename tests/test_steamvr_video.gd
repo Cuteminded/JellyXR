@@ -8,7 +8,7 @@ func _initialize() -> void:
 func run_check() -> void:
 	app = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
-	if not root.use_xr or not app.video.available():
+	if not root.use_xr or not app.playback.video.available():
 		push_error("Start SteamVR with a connected headset and build the PC video plugin first.")
 		quit(1)
 		return
@@ -17,13 +17,13 @@ func run_check() -> void:
 		app.queue_free()
 		quit(1)
 		return
-	app.video.ended.disconnect(app._ended)
-	app.video.ended.connect(play_clip)
-	app.video.failed.connect(func(message: String): push_error(message); quit(1))
-	app.video.prepared.connect(func(): print("SteamVR playback check: video prepared"))
+	app.playback.video.ended.disconnect(app._ended)
+	app.playback.video.ended.connect(play_clip)
+	app.playback.video.failed.connect(func(message: String): push_error(message); quit(1))
+	app.playback.video.prepared.connect(func(): print("SteamVR playback check: video prepared"))
 	play_clip()
 	await create_timer(120).timeout
-	app.video.stop()
+	app.playback.video.stop()
 	print("SteamVR playback check: finished")
 	quit()
 
@@ -41,5 +41,5 @@ func enable_passthrough() -> bool:
 	return true
 
 func play_clip() -> void:
-	app.session.item = {"Name": "Stereo check: LEFT in left eye, RIGHT in right eye"}
+	app.playback.session.item = {"Name": "Stereo check: LEFT in left eye, RIGHT in right eye"}
 	app._play_stream(ProjectSettings.globalize_path("res://tests/fixtures/stereo_test.mp4"), {"Video3DFormat": "HalfSideBySide"}, 0)

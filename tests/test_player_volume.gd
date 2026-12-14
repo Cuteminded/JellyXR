@@ -46,28 +46,28 @@ func run_checks() -> void:
 		if child is MenuFeedback: child.queue_free()
 	await process_frame
 	var bridge := VolumeBridge.new()
-	app.video.bridge = bridge
+	app.playback.video.bridge = bridge
 	var controls: PlayerVolumeControl = app.player_overlay.volume_control
 	controls.slider.value = 37
-	check(is_equal_approx(app.video.volume, 0.37) and is_equal_approx(bridge.level, 0.37), "The player slider changes the video backend's actual audio level")
+	check(is_equal_approx(app.playback.video.volume, 0.37) and is_equal_approx(bridge.level, 0.37), "The player slider changes the video backend's actual audio level")
 	controls.mute_button.pressed.emit()
-	check(app.video.muted and bridge.level == 0.0 and controls.mute_button.button_pressed, "Mute silences playback without changing the slider level")
+	check(app.playback.video.muted and bridge.level == 0.0 and controls.mute_button.button_pressed, "Mute silences playback without changing the slider level")
 	check(controls.slider.value == 37 and controls.mute_button.accessibility_name == "Unmute", "Muted controls retain the volume and expose the unmute action")
 	controls.mute_button.pressed.emit()
-	check(not app.video.muted and is_equal_approx(bridge.level, 0.37), "Unmute restores the chosen volume")
+	check(not app.playback.video.muted and is_equal_approx(bridge.level, 0.37), "Unmute restores the chosen volume")
 	controls.mute_button.pressed.emit()
 	controls.slider.value = 60
-	check(not app.video.muted and is_equal_approx(bridge.level, 0.6), "Moving the slider above zero unmutes playback")
-	app.video.set_volume(2.0)
-	check(app.video.volume == 1.0 and controls.slider.value == 100, "Volume cannot exceed 100 percent")
-	app.video.set_volume(-1.0)
-	check(app.video.volume == 0.0 and controls.slider.value == 0, "Volume cannot go below zero")
+	check(not app.playback.video.muted and is_equal_approx(bridge.level, 0.6), "Moving the slider above zero unmutes playback")
+	app.playback.video.set_volume(2.0)
+	check(app.playback.video.volume == 1.0 and controls.slider.value == 100, "Volume cannot exceed 100 percent")
+	app.playback.video.set_volume(-1.0)
+	check(app.playback.video.volume == 0.0 and controls.slider.value == 0, "Volume cannot go below zero")
 	for sample in [[0, "volume_off.svg"], [20, "volume_low.svg"], [50, "volume_medium.svg"], [100, "volume_up.svg"]]:
-		app.video.set_volume(float(sample[0]) / 100.0)
+		app.playback.video.set_volume(float(sample[0]) / 100.0)
 		check(controls.mute_button.icon.resource_path.ends_with(sample[1]), "The mute button icon reflects the playback volume")
-	app.video.toggle_mute()
+	app.playback.video.toggle_mute()
 	check(controls.mute_button.icon.resource_path.ends_with("volume_off.svg"), "Muting overrides the volume icon with the muted symbol")
-	app.video.toggle_mute()
+	app.playback.video.toggle_mute()
 	app.player_overlay.show()
 	app.player_overlay.submenu_buttons["audio"].pressed.emit()
 	await process_frame
@@ -93,15 +93,15 @@ func run_checks() -> void:
 	pointer.aim(beyond_right, false)
 	pointer.sample_trigger(0.0)
 	pointer.aim(beyond_right, false)
-	check(is_equal_approx(app.video.volume, 1.0) and not app.video.muted and is_equal_approx(bridge.level, 1.0), "Dragging quickly beyond the right edge clamps volume to 100 percent without muting")
+	check(is_equal_approx(app.playback.video.volume, 1.0) and not app.playback.video.muted and is_equal_approx(bridge.level, 1.0), "Dragging quickly beyond the right edge clamps volume to 100 percent without muting")
 	pointer.sample_trigger(0.0)
 	pointer.aim(drag_start, true)
 	await process_frame
 	pointer.sample_trigger(0.8)
 	pointer.aim(drag_start, true)
-	var volume_before_cancel: float = app.video.volume
+	var volume_before_cancel: float = app.playback.video.volume
 	pointer.cancel()
-	check(is_equal_approx(app.video.volume, volume_before_cancel), "Cancelling a volume drag preserves the last level instead of moving the slider to zero")
+	check(is_equal_approx(app.playback.video.volume, volume_before_cancel), "Cancelling a volume drag preserves the last level instead of moving the slider to zero")
 	app.player_overlay.set_photo_mode(true)
 	check(not controls.visible, "Photo viewing hides video audio controls")
 	app.player_overlay.set_photo_mode(false)

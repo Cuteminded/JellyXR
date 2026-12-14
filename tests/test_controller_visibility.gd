@@ -20,10 +20,10 @@ func run_checks() -> void:
 	assert(ProjectSettings.get_setting("xr/openxr/extensions/render_model"), "OpenXR render models are enabled")
 	world._process(0.0)
 	assert(pointer.visible, "Controllers are visible in the library")
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	app.screen.show()
 	app._show_playback()
-	app._video_prepared()
+	app.playback.video_prepared()
 	app._player_action("hide")
 	world._process(0.0)
 	assert(not pointer.visible, "Video without menus hides the laser pointer")
@@ -31,7 +31,7 @@ func run_checks() -> void:
 	app._show_playback()
 	world._process(0.0)
 	assert(pointer.visible, "Opening playback controls restores controllers")
-	app._screen_settings()
+	app.navigation.show_settings()
 	world.panel.show()
 	world._process(0.0)
 	assert(pointer.visible, "Settings keep controllers visible during playback")
@@ -47,7 +47,7 @@ func run_checks() -> void:
 	world.set_panoramic(true)
 	world._process(0.0)
 	assert(not pointer.visible, "Panoramic playback also hides controllers")
-	app.playing = false
+	app.playback.state = app.playback.PlaybackState.IDLE
 	app.screen.hide()
 	world._process(0.0)
 	assert(pointer.visible, "Stopping playback restores controllers")

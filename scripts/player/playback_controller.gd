@@ -1,0 +1,244 @@
+extends RefCounted
+
+signal tracks_changed
+signal timeline_changed
+signal starting(item: Dictionary)
+signal status_changed(message: String)
+signal prepared(restarted: bool)
+signal failed(message: String)
+
+enum PlaybackState { IDLE, PREPARING, PLAYING, PAUSED, SEEKING, RECOVERING, STOPPING, FAILED }
+
+var session := PlaybackSession.new()
+var reporting := preload("res://scripts/player/playback_reporting.gd").new()
+var video: VideoBackend = AndroidVideo.new() if OS.get_name() == "Android" else PcVideo.new()
+var decoder_size := Vector2i.ZERO
+var seek_paused := false
+var quality_pending := false
+var timeline_elapsed := 0.0
+var media_segments := MediaSegments.new()
+var subtitles := SubtitleTrack.new()
+var operation := 0
+var state := PlaybackState.IDLE
+var active: bool:
+	get: return state in [PlaybackState.PREPARING, PlaybackState.PLAYING, PlaybackState.PAUSED, PlaybackState.SEEKING, PlaybackState.RECOVERING]
+var ready: bool:
+	get: return state in [PlaybackState.PLAYING, PlaybackState.PAUSED]
+var seeking: bool:
+	get: return state == PlaybackState.SEEKING
+
+func setup(parent: Node, api: JellyfinClient, settings: JellyXRSettings) -> void:
+	session.api = api
+	session.settings = settings
+	session.video_backend = video
+	parent.add_child(session)
+	parent.add_child(video)
+	parent.add_child(subtitles)
+	session.failed.connect(failed.emit)
+	session.reporting_failed.connect(status_changed.emit)
+	video.failed.connect(video_failed)
+	video.prepared.connect(video_prepared)
+
+func configure_overlay(overlay: PlayerOverlay) -> void:
+	tracks_changed.connect(overlay.quick_access.refresh_tracks)
+	overlay.volume_control.volume_changed.connect(video.set_volume)
+	overlay.volume_control.mute_requested.connect(video.toggle_mute)
+	video.volume_changed.connect(overlay.volume_control.update_volume)
+	overlay.volume_control.update_volume(video.volume, video.muted)
+	var tracks_menu := overlay.quick_access.tracks_menu
+	tracks_menu.state_provider = func(): return {"session": session, "subtitles": subtitles, "busy": not ready}
+	tracks_menu.audio_selected.connect(select_audio)
+	tracks_menu.subtitle_selected.connect(select_subtitle)
+	subtitles.changed.connect(tracks_menu.update_subtitle_status)
+	overlay.statistics_provider = func(): return preload("res://scripts/ui/playback_statistics.gd").snapshot(session, video, decoder_size if ready else Vector2i.ZERO)
+	overlay.seek_requested.connect(seek_to)
+
+func configure_settings(view: SettingsView) -> void:
+	view.original_playback_available = not (active and session.burn_subtitles)
+	view.playback_changed.connect(settings_changed)
+	view.video_backend = video
+	view.subtitles = subtitles
+	view.subtitle_timing_enabled = active
+
+func matches(item: Dictionary) -> bool:
+	var source := str(item.get("SelectedMediaSourceId", ""))
+	return active and session.item.get("Id") == item.get("Id") and (source.is_empty() or source == session.media_source_id)
+
+func start(item: Dictionary, api: JellyfinClient, from_start: bool) -> void:
+	operation += 1
+	state = PlaybackState.PREPARING
+	starting.emit(item)
+	media_segments.load_item(api, str(item.Id))
+	if from_start:
+		item = item.duplicate(true)
+		if not item.get("UserData") is Dictionary: item.UserData = {}
+		item.UserData.PlaybackPositionTicks = 0
+	await session.open(item)
+
+func stream_opened() -> void:
+	if not seeking and state != PlaybackState.RECOVERING: state = PlaybackState.PREPARING
+	decoder_size = Vector2i.ZERO
+	reporting.stream_opened(session)
+
+func video_prepared() -> void:
+	if state not in [PlaybackState.PREPARING, PlaybackState.SEEKING, PlaybackState.RECOVERING]: return
+	var restarted := seeking
+	if (restarted or state == PlaybackState.RECOVERING) and seek_paused and not video.paused: video.toggle_pause()
+	seek_paused = false
+	_sync_pause()
+	reporting.prepared(session, video)
+	prepared.emit(restarted)
+	if quality_pending: _apply_playback_settings.call_deferred()
+	tracks_changed.emit()
+	timeline_changed.emit()
+
+func toggle_pause() -> void:
+	if not ready: return
+	video.toggle_pause()
+	_sync_pause()
+	reporting.progress(session, video)
+	timeline_changed.emit()
+
+func _sync_pause() -> void:
+	state = PlaybackState.PAUSED if video.paused else PlaybackState.PLAYING
+
+func stop(completed: bool, failure: bool) -> void:
+	operation += 1
+	var current := operation
+	var was_active := active
+	var was_ready := ready
+	var completed_ms := duration_ms() if completed else 0
+	state = PlaybackState.STOPPING
+	session.cancel_pending()
+	seek_paused = false
+	quality_pending = false
+	timeline_elapsed = 0.0
+	subtitles.clear()
+	subtitles.delay_ms = 0
+	media_segments.clear()
+	if was_active: await reporting.stop(session, video, was_ready, completed_ms)
+	if current == operation: state = PlaybackState.FAILED if failure else PlaybackState.IDLE
+
+func video_failed(message: String) -> void:
+	if not active: return
+	if not video.available():
+		failed.emit(message)
+		return
+	status_changed.emit(message)
+	var was_ready := ready
+	if was_ready: seek_paused = video.paused
+	state = PlaybackState.RECOVERING
+	timeline_changed.emit()
+	reporting.close_decoder(session, video, was_ready)
+	await session.retry_transcode()
+
+func update(delta: float) -> void:
+	if not active: return
+	timeline_elapsed += delta
+	if timeline_elapsed >= 0.25:
+		timeline_elapsed = 0.0
+		if state != PlaybackState.RECOVERING and not seeking and session.active_playback_mode == "auto" and session.method != "Transcode" \
+				and video.active_decode_support() == VideoBackend.DecodeSupport.UNSUPPORTED:
+			video_failed("Switching to a hardware-decodable stream.")
+			return
+		timeline_changed.emit()
+	if ready: reporting.update(delta, session, video)
+
+func skip(amount: int) -> void:
+	seek_to(position_ms() + amount)
+
+func position_ms() -> int:
+	return reporting.position_ms(video)
+
+func buffered_position_ms() -> int:
+	var buffered := video.buffered_position_ms() if ready else -1
+	return buffered + reporting.offset_ms() if buffered >= 0 else -1
+
+func subtitle_text() -> String:
+	return subtitles.text_at(position_ms()) if ready else ""
+
+func duration_ms() -> int:
+	var ticks := int(session.source.get("RunTimeTicks", 0))
+	if ticks <= 0: ticks = int(session.item.get("RunTimeTicks", 0))
+	if ticks > 0: return int(ticks / 10000)
+	var duration := video.duration_ms()
+	return duration + reporting.offset_ms() if duration > 0 else 0
+
+func active_segment() -> Dictionary:
+	if not ready: return {}
+	return media_segments.active(position_ms(), duration_ms())
+
+func skip_segment() -> void:
+	var segment := active_segment()
+	if not segment.is_empty(): seek_to(int(segment.target_ms))
+
+func seek_to(milliseconds: int) -> void:
+	if not ready: return
+	var target := clampi(milliseconds, 0, maxi(0, duration_ms() - 1000))
+	if session.method == "DirectPlay" or session.is_hls():
+		video.seek(target)
+		return
+	await _restart_stream(session.method == "Transcode", target)
+
+func select_subtitle(index: int) -> void:
+	if not ready: return
+	var burn := false
+	for stream in session.source.get("MediaStreams", []):
+		if stream.get("Type", "") == "Subtitle" and int(stream.Index) == index:
+			burn = not SubtitleTrack.supported(stream)
+	if burn and session.active_playback_mode == "original": return
+	var restart := burn or session.burn_subtitles
+	session.subtitle_index = index
+	session.burn_subtitles = burn
+	if burn:
+		subtitles.clear()
+		subtitles.index = index
+		subtitles.message = "Picture subtitles are burned into the video. Text adjustments do not apply."
+		subtitles.changed.emit()
+	else:
+		subtitles.select(session.api, str(session.item.Id), session.media_source_id, index)
+	if restart: await _restart_stream()
+	elif ready: reporting.progress(session, video)
+	tracks_changed.emit()
+
+func select_audio(index: int) -> void:
+	if not ready: return
+	session.audio_index = index
+	await _restart_stream()
+
+func settings_changed() -> void:
+	if not active: return
+	quality_pending = true
+	_apply_playback_settings()
+
+func _apply_playback_settings() -> void:
+	if not quality_pending or not ready: return
+	quality_pending = false
+	await select_quality(session.settings.playback_mode, session.settings.transcode_resolution, session.settings.transcode_max_fps)
+
+func select_quality(playback_mode: String, resolution: int, max_fps: int) -> void:
+	if not ready: return
+	if playback_mode not in JellyXRSettings.PLAYBACK_MODES or not JellyXRSettings.TRANSCODE_PRESETS.has(resolution): return
+	if max_fps not in JellyXRSettings.TRANSCODE_MAX_FPS_OPTIONS: return
+	if playback_mode == "original" and session.burn_subtitles: return
+	if playback_mode == session.active_playback_mode and resolution == session.active_transcode_resolution and max_fps == session.active_transcode_max_fps: return
+	var keep_transcoding := playback_mode == "auto" and session.active_playback_mode == "auto" and session.method == "Transcode"
+	session.active_playback_mode = playback_mode
+	session.active_transcode_resolution = resolution
+	session.active_transcode_max_fps = max_fps
+	session.fallback_attempted = false
+	await _restart_stream(keep_transcoding)
+
+func _restart_stream(force_transcode: bool = false, target_ms: int = -1) -> void:
+	seek_paused = video.paused
+	state = PlaybackState.SEEKING
+	var current := operation
+	tracks_changed.emit()
+	timeline_changed.emit()
+	if target_ms >= 0:
+		status_changed.emit("Seeking...")
+	await reporting.stop(session, video, true)
+	if current != operation: return
+	if target_ms >= 0: session.position_ticks = target_ms * 10000
+	await session.open(session.item, force_transcode, true)
+	if current == operation and active: tracks_changed.emit()

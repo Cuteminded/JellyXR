@@ -65,10 +65,9 @@ func run_checks() -> void:
 	root.add_child(app)
 	var video := FakeVideo.new()
 	app.add_child(video)
-	app.video = video
-	app.media_segments.segments = MediaSegments.parse({"Items": [{"Type": "Intro", "StartTicks": 100000000, "EndTicks": 400000000}]})
-	app.playing = true
-	app.decoder_ready = true
+	app.playback.video = video
+	app.playback.media_segments.segments = MediaSegments.parse({"Items": [{"Type": "Intro", "StartTicks": 100000000, "EndTicks": 400000000}]})
+	app.playback.state = app.playback.PlaybackState.PLAYING
 	app._update_timeline()
 	assert(app.world.player_skip_popup.available)
 	app.screen.show()
@@ -110,20 +109,20 @@ func run_checks() -> void:
 	app.world._process(0.0)
 	app.world.player_skip_popup.button.pressed.emit()
 	assert(video.last_seek == 40000, "The button seeks to the intro end")
-	app.session.method = "Transcode"
-	app.session.source = {"TranscodingUrl": "/master.m3u8"}
-	app._skip_segment()
+	app.playback.session.method = "Transcode"
+	app.playback.session.source = {"TranscodingUrl": "/master.m3u8"}
+	app.playback.skip_segment()
 	assert(video.last_seek == 40000, "HLS uses the same absolute seek")
-	app.reporting.offset_ticks = 400000000
+	app.playback.reporting.offset_ticks = 400000000
 	app._update_timeline()
 	assert(not app.world.player_skip_popup.available, "Progressive transcode uses absolute position")
-	app.reporting.offset_ticks = 0
-	app.decoder_ready = false
+	app.playback.reporting.offset_ticks = 0
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	app._update_timeline()
 	assert(not app.world.player_skip_popup.available, "Loading hides skip actions")
-	app.playing = false
+	app.playback.state = app.playback.PlaybackState.IDLE
 	await app._stop(false)
-	assert(app.media_segments.segments.is_empty())
+	assert(app.playback.media_segments.segments.is_empty())
 	app.queue_free()
 	api.queue_free()
 	await process_frame

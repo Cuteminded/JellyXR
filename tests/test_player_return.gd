@@ -109,8 +109,8 @@ func run_checks() -> void:
 	app.set_process(false)
 	app.shell.content_reveal_delay = 0.0
 	app.api.queue_free()
-	app.video.queue_free()
-	app.session.queue_free()
+	app.playback.video.queue_free()
+	app.playback.session.queue_free()
 	var api := FixtureApi.new()
 	var video := FixtureVideo.new()
 	var session := FixtureSession.new()
@@ -121,15 +121,15 @@ func run_checks() -> void:
 	api.token = "fixture"
 	api.user_name = "Jellyfin Viewer"
 	app.shell.set_signed_in(true)
-	app.video = video
-	app.session = session
-	app.libraries_loaded = true
+	app.playback.video = video
+	app.playback.session = session
+	app.navigation.libraries_loaded = true
 	app.shell.set_libraries([{"Id": "movies", "Name": "Movies", "CollectionType": "movies"}])
 	var library_button: Button = app.shell.buttons["movies"]
 	await check_downloads_navigation(app)
 	api.hold_library = true
 	api.hold_resume = true
-	app._open_library("", "Home")
+	app.navigation.open_library("", "Home")
 	await settle()
 	check(app.shell.content_loading.is_visible_in_tree() and app.shell.status.text.is_empty(), "Home shows the text-free spinner while Continue Watching loads")
 	api.release_resume.emit()
@@ -143,14 +143,14 @@ func run_checks() -> void:
 	check(not app.shell.content_loading.visible and app.shell.main_content.visible, "Home content replaces the spinner after both requests finish")
 	api.hold_resume = false
 	for id in ["movies", "shows"]:
-		app._open_library(id, id.capitalize())
+		app.navigation.open_library(id, id.capitalize())
 		await settle()
 		check(app.shell.content_loading.visible, "Opening %s shows the shared spinner" % id)
 		api.release_library.emit()
 		await settle()
 		check(not app.shell.content_loading.visible, "Loading %s hides the spinner" % id)
 	api.fail_library = true
-	app._open_library("movies", "Movies")
+	app.navigation.open_library("movies", "Movies")
 	api.release_library.emit()
 	await settle()
 	check(not app.shell.content_loading.visible and app.shell.status.text == "Library unavailable.", "Failed libraries reveal their error and retry control")
@@ -162,15 +162,15 @@ func run_checks() -> void:
 	api.release_library.emit()
 	await settle()
 	check(not app.shell.content_loading.visible, "A successful retry removes the spinner")
-	app._open_library("movies", "Movies")
+	app.navigation.open_library("movies", "Movies")
 	await settle()
-	app._screen_settings()
+	app.navigation.show_settings()
 	api.release_library.emit()
 	await settle()
 	check(not app.shell.content_loading.visible and app.shell.heading.text == "Settings", "A late library response cannot change the loading state of another page")
-	app._open_library("movies", "Movies")
+	app.navigation.open_library("movies", "Movies")
 	api.hold_details = true
-	app._details({"Id": "movie", "Type": "Movie"})
+	app.navigation.details({"Id": "movie", "Type": "Movie"})
 	await settle()
 	check(app.shell.content_loading.is_visible_in_tree() and not app.shell.main_content.visible, "Opening details shows a spinner and hides the previous content")
 	api.release_library.emit()
@@ -185,20 +185,20 @@ func run_checks() -> void:
 	await settle()
 	check(not app.shell.content_loading.visible and app.shell.main_content.visible and app.page.get_child(0) is DetailsView, "Loaded details replace the spinner")
 	api.fail_details = true
-	app._details({"Id": "failed", "Type": "Movie"})
+	app.navigation.details({"Id": "failed", "Type": "Movie"})
 	api.release_details.emit()
 	await settle()
 	check(not app.shell.content_loading.visible and app.shell.status.text == "Details unavailable.", "Failed details hide the spinner and show the error")
 	api.fail_details = false
-	app._details({"Id": "cancelled", "Type": "Movie"})
+	app.navigation.details({"Id": "cancelled", "Type": "Movie"})
 	await settle()
-	app._screen_settings()
+	app.navigation.show_settings()
 	api.release_details.emit()
 	await settle()
 	check(not app.shell.content_loading.visible and app.shell.heading.text == "Settings", "Navigation cancels loading and ignores late details")
 	api.hold_details = false
 	api.detail_calls.clear()
-	app._open_library("movies", "Movies")
+	app.navigation.open_library("movies", "Movies")
 	await settle()
 	var browsing: LibraryView = app.page.get_child(0)
 	browsing.field.text = "Selected movie"
@@ -211,7 +211,7 @@ func run_checks() -> void:
 	var browsing_scroll := browsing.scroll.scroll_vertical
 	check(browsing_scroll > 0, "The return fixture starts partway down a library")
 	for attempt in range(2):
-		app._screen_settings()
+		app.navigation.show_settings()
 		check(app.shell.home.text == "Back to library", "Settings distinguish the return button from the Library tab")
 		check(app.shell.settings_navigation.visible and not app.shell.libraries.visible, "Settings categories replace the library list")
 		check(app.shell.home.visible and not app.shell.settings_button.visible and not app.shell.exit_button.visible, "Library is the only regular navigation action shown in settings")
@@ -234,7 +234,7 @@ func run_checks() -> void:
 		check(app.shell.settings_navigation.get_child_count() == 0 and app.shell.settings_button.visible and app.shell.exit_button.visible, "Leaving settings clears categories and restores normal navigation")
 		check(app.shell.exit_button.text == "Exit", "Normal navigation offers Exit")
 
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	app._show_playback()
 	app.player_overlay.submenu_buttons["screen_mode"].pressed.emit()
 	await settle()
@@ -243,29 +243,29 @@ func run_checks() -> void:
 	var stereo_button: Button = screen_modes.stereo_buttons[Stereo.Mode.HALF_TOP_BOTTOM]
 	stereo_button.button_pressed = true
 	stereo_button.pressed.emit()
-	check(app.mode == Stereo.Mode.HALF_TOP_BOTTOM and app.stereo_overridden, "Quick Access applies the selected stereo format to playback")
+	check(app.display.mode == Stereo.Mode.HALF_TOP_BOTTOM and app.display.stereo_overridden, "Quick Access applies the selected stereo format to playback")
 	screen_modes.swap_button.button_pressed = true
-	check(app.material.get_shader_parameter("swap_eyes") == true, "Quick Access applies eye swapping to the video shader")
+	check(app.display.material.get_shader_parameter("swap_eyes") == true, "Quick Access applies eye swapping to the video shader")
 	var projection_button: Button = screen_modes.projection_buttons[VideoProjection.Mode.EQUIRECTANGULAR_180]
 	projection_button.button_pressed = true
 	projection_button.pressed.emit()
-	check(app.projection_mode == VideoProjection.Mode.EQUIRECTANGULAR_180 and app.projection_overridden, "Quick Access applies panoramic projection")
+	check(app.display.projection_mode == VideoProjection.Mode.EQUIRECTANGULAR_180 and app.display.projection_overridden, "Quick Access applies panoramic projection")
 	app.player_overlay.close_menu()
 	app.player_overlay.submenu_buttons["screen_mode"].pressed.emit()
 	check(stereo_button.button_pressed and projection_button.button_pressed and screen_modes.swap_button.button_pressed, "Reopening Screen mode reflects the active playback settings")
 	var formats := stereo_button.get_parent() as GridContainer
 	check(formats.columns == 2 and formats.get_child(2) == stereo_button and formats.get_child(3) == screen_modes.stereo_buttons[Stereo.Mode.TOP_BOTTOM], "Half top-bottom appears before Top-bottom in the two-column format grid")
-	app._select_projection(VideoProjection.Mode.SCREEN)
-	app._select_stereo(Stereo.Mode.MONO)
+	app.display.select_projection(VideoProjection.Mode.SCREEN)
+	app.display.select_stereo(Stereo.Mode.MONO)
 	screen_modes.swap_button.button_pressed = false
 	app.player_overlay.close_menu()
-	var statistics_generation: int = app.page_generation
+	var statistics_generation: int = app.navigation.page_generation
 	for attempt in range(3):
 		app.player_overlay.submenu_buttons["statistics"].pressed.emit()
 		await settle()
 		check(app.player_overlay.quick_access.visible, "The Quick Access button opens its player panel")
 		check(app.player_overlay.statistics_panel.visible, "Quick Access opens statistics inside the player")
-		check(app.page.get_child(0) == browsing and app.page_generation == statistics_generation, "Statistics never replace or rebuild the library page")
+		check(app.page.get_child(0) == browsing and app.navigation.page_generation == statistics_generation, "Statistics never replace or rebuild the library page")
 		app._toggle_controller_library()
 		await settle()
 		check(not app.player_overlay.statistics_panel.visible, "Opening the library closes statistics")
@@ -276,15 +276,15 @@ func run_checks() -> void:
 		await settle()
 		if attempt == 1: app._show_playback()
 		if attempt == 2:
-			app._screen_settings()
+			app.navigation.show_settings()
 			app._show_tracks()
 		app._toggle_controller_library()
 		await settle()
 		check(app.page.get_child(0) == browsing, "Returning from tracks preserves the original browsing page")
 		check(browsing.search == "Selected movie" and browsing.scroll.scroll_vertical == browsing_scroll, "Tracks preserve library search and scroll, including through settings")
-	app.playing = false
+	app.playback.state = app.playback.PlaybackState.IDLE
 
-	await app._details({"Id": "movie"})
+	await app.navigation.details({"Id": "movie"})
 	var movie_view: DetailsView = app.page.get_child(0)
 	await app._start(movie_view.item)
 	app._show_tracks()
@@ -292,8 +292,9 @@ func run_checks() -> void:
 	await settle()
 	check(app.page.get_child(0) == movie_view, "The player's Library button returns to the selected movie details")
 	check(api.detail_calls == ["movie"], "Returning preserves the existing details page without another lookup")
-	check(not app.player_overlay.visible and app.playing, "Opening the details hides the controls and preserves playback")
-	video.paused = true
+	check(not app.player_overlay.visible and app.playback.active, "Opening the details hides the controls and preserves playback")
+	app.playback.video_prepared()
+	app.playback.toggle_pause()
 	movie_view.play_button.pressed.emit()
 	await settle()
 	check(session.opens == 1 and video.stops == 0 and not video.paused, "Returning to the active movie resumes the current decoder without restarting")
@@ -308,13 +309,13 @@ func run_checks() -> void:
 	await settle()
 	check(session.opens == 3 and session.item.UserData.PlaybackPositionTicks == 0, "Play from start also starts stopped titles at zero")
 
-	await app._details({"Id": "show"})
+	await app.navigation.details({"Id": "show"})
 	await settle()
 	var series_view: DetailsView = app.page.get_child(0)
 	series_view.series_browser.open_season(api.seasons_list[1])
 	await settle()
 	var card: EpisodeCard = series_view.series_browser.episode_list.get_child(0)
-	app._screen_settings()
+	app.navigation.show_settings()
 	app.shell.home.pressed.emit()
 	await settle()
 	check(app.page.get_child(0) == series_view and series_view.series_browser.selected_season.Id == "season-two", "Library returns to the same series and selected season from settings")
@@ -330,7 +331,7 @@ func run_checks() -> void:
 	await settle()
 	check(session.opens == opens, "Returning to the active episode does not restart its stream")
 
-	app._screen_settings()
+	app.navigation.show_settings()
 	app._player_action("library")
 	await settle()
 	var restored: DetailsView = app.page.get_child(0)
@@ -349,9 +350,9 @@ func run_checks() -> void:
 	await settle()
 
 	api.token = "fixture"
-	app.libraries_loaded = true
+	app.navigation.libraries_loaded = true
 	root.use_xr = true
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	app.screen.show()
 	app._show_playback()
 	app.player_overlay.hide()
@@ -360,15 +361,15 @@ func run_checks() -> void:
 	var paused_before_library := video.paused
 	app.world._controller_button_pressed("by_button", &"right_hand")
 	check(app.page.get_child(0) is LibraryView and app.panel.visible, "B opens the library while video controls are hidden")
-	check(app.playing and app.screen.visible and not app.player_overlay.visible, "B preserves playback and hides the player controls")
+	check(app.playback.active and app.screen.visible and not app.player_overlay.visible, "B preserves playback and hides the player controls")
 	check(video.stops == stops_before_library and session.opens == opens_before_library and video.paused == paused_before_library, "B does not stop, restart, or pause the video")
 	await app._play_stream("", {}, 0)
 	check(app.panel.visible and not app.player_overlay.visible, "A stream becoming ready does not replace a library opened with B")
-	app._video_prepared()
+	app.playback.video_prepared()
 	check(app.panel.visible, "Video preparation does not hide a library opened with B")
 	var controller_library: Node = app.page.get_child(0)
 	app.world._controller_button_pressed("by_button", &"right_hand")
-	check(not app.panel.visible and not app.player_overlay.visible and app.playing, "Pressing B again closes the library and returns to the video")
+	check(not app.panel.visible and not app.player_overlay.visible and app.playback.active, "Pressing B again closes the library and returns to the video")
 	app.world._controller_button_pressed("by_button", &"right_hand")
 	check(app.panel.visible and app.page.get_child(0) == controller_library, "B reopens the library without rebuilding the page")
 	app.world._controller_button_pressed("ax_button", &"right_hand")
@@ -382,12 +383,12 @@ func run_checks() -> void:
 	check(not app.panel.visible and not app.player_overlay.visible, "Y closes settings without showing playback controls, just like B")
 	app.world._controller_button_pressed("by_button", &"left_hand")
 	check(app.panel.visible and app.page.get_child(0) is SettingsView, "Y reopens settings during playback")
-	check(app.playing and video.stops == stops_before_library and session.opens == opens_before_library and video.paused == paused_before_library, "Settings toggling leaves playback uninterrupted")
+	check(app.playback.active and video.stops == stops_before_library and session.opens == opens_before_library and video.paused == paused_before_library, "Settings toggling leaves playback uninterrupted")
 	app.world._controller_button_pressed("by_button", &"left_hand")
 	app.world._controller_button_pressed("by_button", &"right_hand")
 	check(app.panel.visible and app.page.get_child(0) == controller_library, "After Y opens and closes settings, B restores the previous library page")
 	check(app.shell.libraries.visible and not app.shell.settings_navigation.visible, "B restores library navigation after hidden settings")
-	check(app.playing and video.stops == stops_before_library and session.opens == opens_before_library and video.paused == paused_before_library, "Returning from settings with B leaves playback uninterrupted")
+	check(app.playback.active and video.stops == stops_before_library and session.opens == opens_before_library and video.paused == paused_before_library, "Returning from settings with B leaves playback uninterrupted")
 	for hide_tracks in [false, true]:
 		app._show_tracks()
 		check(app.player_overlay.quick_access.tracks_menu.visible and not app.panel.visible, "Subtitles opens inside Quick Access")
@@ -401,9 +402,9 @@ func run_checks() -> void:
 		check(not app.panel.visible, "B closes the library after returning from tracks")
 		app.world._controller_button_pressed("by_button", &"right_hand")
 		check(app.panel.visible and app.page.get_child(0) == tracks_return_library, "B reopens the library instead of the old track page")
-	check(app.playing and video.stops == stops_before_library and session.opens == opens_before_library and video.paused == paused_before_library, "Returning from tracks with B leaves playback uninterrupted")
+	check(app.playback.active and video.stops == stops_before_library and session.opens == opens_before_library and video.paused == paused_before_library, "Returning from tracks with B leaves playback uninterrupted")
 	app.panel.hide()
-	app.playing = false
+	app.playback.state = app.playback.PlaybackState.IDLE
 	app.screen.hide()
 	app.world._controller_button_pressed("by_button", &"right_hand")
 	check(app.panel.visible and app.page.get_child(0) is LibraryView, "B also opens the library outside playback")
@@ -413,13 +414,13 @@ func run_checks() -> void:
 	check(app.panel.visible and app.page.get_child(0) is SettingsView, "Y opens settings from a hidden library")
 	var settings_view := app.page.get_child(0) as SettingsView
 	settings_view._show_section(3)
-	var settings_generation: int = app.page_generation
+	var settings_generation: int = app.navigation.page_generation
 	app.world._controller_button_pressed("by_button", &"left_hand")
 	check(not app.panel.visible and not app.player_overlay.visible and app.page.get_child(0) == settings_view, "Y hides settings from any section, just like B")
 	app.world._controller_button_pressed("by_button", &"left_hand")
 	check(app.panel.visible and app.page.get_child(0) == settings_view and settings_view.sections[3].visible, "Y restores the same settings page and selected section")
-	check(app.page_generation == settings_generation, "Toggling settings does not rebuild the page")
-	app._screen_settings()
+	check(app.navigation.page_generation == settings_generation, "Toggling settings does not rebuild the page")
+	app.navigation.show_settings()
 	app.world._controller_button_pressed("by_button", &"right_hand")
 	check(app.panel.visible and app.page.get_child(0) is LibraryView, "B returns to browsing when settings are visible")
 	var returned_library: Node = app.page.get_child(0)
@@ -427,63 +428,63 @@ func run_checks() -> void:
 	check(not app.panel.visible and app.page.get_child(0) == returned_library, "Pressing B again hides the restored library")
 	app.world._controller_button_pressed("by_button", &"right_hand")
 	check(app.panel.visible and app.page.get_child(0) == returned_library, "B reopens the restored library without rebuilding it")
-	await app._details({"Id": "movie"})
-	app.playing = true
+	await app.navigation.details({"Id": "movie"})
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	app.screen.show()
 	var controller_details: Node = app.page.get_child(0)
-	var details_generation: int = app.page_generation
+	var details_generation: int = app.navigation.page_generation
 	var detail_calls_before_toggle := api.detail_calls.size()
 	app.world._controller_button_pressed("by_button", &"right_hand")
 	check(not app.panel.visible and app.page.get_child(0) == controller_details, "B hides title details instead of navigating Home")
 	app.world._controller_button_pressed("by_button", &"right_hand")
 	check(app.panel.visible and app.page.get_child(0) == controller_details, "B restores the same title details during playback")
-	check(app.page_generation == details_generation and api.detail_calls.size() == detail_calls_before_toggle, "Toggling details does not rebuild or reload the page")
-	check(app.playing and app.screen.visible and video.stops == stops_before_library and session.opens == opens_before_library, "Toggling details leaves the playing video untouched")
-	app.playing = false
-	app.autoplay_pending = true
+	check(app.navigation.page_generation == details_generation and api.detail_calls.size() == detail_calls_before_toggle, "Toggling details does not rebuild or reload the page")
+	check(app.playback.active and app.screen.visible and video.stops == stops_before_library and session.opens == opens_before_library, "Toggling details leaves the playing video untouched")
+	app.playback.state = app.playback.PlaybackState.IDLE
+	app.autoplay.pending = true
 	app.panel.hide()
 	app.screen.show()
 	app.world.player_loading.show_countdown("Next episode", 5)
 	app.world._controller_button_pressed("by_button", &"right_hand")
-	check(app.panel.visible and not app.autoplay_pending and not app.screen.visible, "B cancels autoplay when opening the library")
+	check(app.panel.visible and not app.autoplay.pending and not app.screen.visible, "B cancels autoplay when opening the library")
 	api.token = ""
-	app._show_login()
-	var login_generation: int = app.page_generation
+	app.auth.show_login()
+	var login_generation: int = app.navigation.page_generation
 	var login_page: Node = app.page.get_child(0)
 	check(app.shell.settings_button.disabled, "Settings navigation is disabled before sign-in")
 	app.world._controller_button_pressed("by_button", &"right_hand")
-	check(app.page_generation == login_generation, "B cannot bypass sign-in")
+	check(app.navigation.page_generation == login_generation, "B cannot bypass sign-in")
 	app.world._controller_button_pressed("by_button", &"left_hand")
-	check(app.page_generation == login_generation and app.page.get_child(0) == login_page, "Y cannot open settings before sign-in")
+	check(app.navigation.page_generation == login_generation and app.page.get_child(0) == login_page, "Y cannot open settings before sign-in")
 	app.world._controller_button_pressed("by_button", &"left_hand")
-	app._screen_settings()
+	app.navigation.show_settings()
 	app.shell.screen_settings.emit()
 	app._player_action("settings")
-	check(app.page_generation == login_generation and app.page.get_child(0) == login_page and app.panel.visible, "Every settings entry point leaves sign-in visible without a session")
+	check(app.navigation.page_generation == login_generation and app.page.get_child(0) == login_page and app.panel.visible, "Every settings entry point leaves sign-in visible without a session")
 	api.token = "fixture"
 	app.world._controller_button_pressed("by_button", &"left_hand")
-	app._screen_settings()
-	check(app.page_generation == login_generation, "A token awaiting session validation cannot open settings from sign-in")
-	app._show_library()
+	app.navigation.show_settings()
+	check(app.navigation.page_generation == login_generation, "A token awaiting session validation cannot open settings from sign-in")
+	app.navigation.show_library()
 	check(not app.shell.settings_button.disabled, "Settings navigation is enabled after sign-in")
 	app.world._controller_button_pressed("by_button", &"left_hand")
 	check(app.panel.visible and app.page.get_child(0) is SettingsView, "Y opens settings again after sign-in")
 	api.token = ""
 	app.panel.hide()
-	var settings_generation_after_logout: int = app.page_generation
+	var settings_generation_after_logout: int = app.navigation.page_generation
 	app.world._controller_button_pressed("by_button", &"left_hand")
-	check(not app.panel.visible and app.page_generation == settings_generation_after_logout, "Y cannot reopen retained settings after a session is cleared")
+	check(not app.panel.visible and app.navigation.page_generation == settings_generation_after_logout, "Y cannot reopen retained settings after a session is cleared")
 	root.use_xr = false
 	await settle()
 
-	app.playing = false
+	app.playback.state = app.playback.PlaybackState.IDLE
 	api.token = "fixture"
 	var versions := {"Id": "versions", "Type": "Movie", "Name": "Multiple versions", "UserData": {"PlaybackPositionTicks": 7200000000}, "MediaSources": [{"Id": "one", "Name": "1080p"}, {"Id": "two", "Name": "4K director's cut"}]}
 	var opens_before_versions := session.opens
 	await app._start(versions, true)
 	await settle()
 	check(session.opens == opens_before_versions + 1 and not session.item.has("SelectedMediaSourceId"), "Play starts the default version without a picker")
-	app._choose_media_version(versions)
+	app.navigation.choose_media_version(versions)
 	await settle()
 	check(app.panel.visible and session.opens == opens_before_versions + 1, "Choose version opens the picker without starting playback")
 	var version_scroll: ScrollContainer = app.page.get_child(3)
@@ -501,18 +502,18 @@ func run_checks() -> void:
 	check(session.item.get("SelectedMediaSourceId") == "two" and session.item.UserData.PlaybackPositionTicks == 7200000000, "Choosing another version switches playback and preserves saved progress")
 	check(versions.UserData.PlaybackPositionTicks == 7200000000 and not versions.has("SelectedMediaSourceId"), "Version selection leaves the original item unchanged")
 
-	await app._details({"Id": "movie"})
+	await app.navigation.details({"Id": "movie"})
 	var details_before_stop: Node = app.page.get_child(0)
 	await app._start({"Id": "movie", "Type": "Movie"})
-	app._screen_settings()
+	app.navigation.show_settings()
 	app.panel.hide()
 	app._player_action("stop")
 	await settle()
-	check(not app.playing and not app.screen.visible and not app.player_overlay.visible, "Stop closes playback and its controls")
+	check(not app.playback.active and not app.screen.visible and not app.player_overlay.visible, "Stop closes playback and its controls")
 	check(app.panel.visible and app.page.get_child(0) is DetailsView and app.page.get_child(0).item.Id == "movie", "Stop returns from settings to the playing movie details")
 	check(app.page.get_child(0) != details_before_stop and not app.shell.settings_mode, "Stop refreshes the details after reporting progress")
 	await app._start({"Id": "movie", "Type": "Movie"})
-	app._open_library("movies", "Movies")
+	app.navigation.open_library("movies", "Movies")
 	app.panel.hide()
 	await app._ended()
 	check(app.panel.visible and app.page.get_child(0) is DetailsView and app.page.get_child(0).item.Id == "movie", "Natural completion returns from the library to the playing movie details")
@@ -522,27 +523,27 @@ func run_checks() -> void:
 	await settle()
 	var extra_return: DetailsView = app.page.get_child(0)
 	check(extra_return.item.Id == "show" and extra_return.series_browser.selected_season.Id == "season-two", "An extra returns to its parent season without starting the next episode")
-	check(not app.autoplay_pending and not app.playing, "Finishing an extra never starts episode autoplay")
+	check(not app.autoplay.pending and not app.playback.active, "Finishing an extra never starts episode autoplay")
 	await app._start({"Id": "bonus", "Type": "Video", "ExtraReturnItem": {"Id": "movie"}})
 	await app._stop()
 	check(app.page.get_child(0).item.Id == "movie", "Stopping an extra returns to its parent movie")
 	await app._start({"Id": "movie", "Type": "Movie"})
 	session.hold_stop = true
 	app._player_action("stop")
-	app._open_library("movies", "Movies")
+	app.navigation.open_library("movies", "Movies")
 	var library_after_stop: Node = app.page.get_child(0)
 	session.release_stop.emit()
 	await settle()
 	check(app.page.get_child(0) == library_after_stop, "A delayed Stop report cannot replace a page opened by the user")
 	await check_credits(app, api)
-	app.playing = false
+	app.playback.state = app.playback.PlaybackState.IDLE
 	app.queue_free()
 	await process_frame
 	print("Player return checks: ", "PASS" if failures == 0 else str(failures) + " failures")
 	quit(1 if failures else 0)
 
 func check_credits(app: Node, api: FixtureApi) -> void:
-	await app._details({"Id": "movie"})
+	await app.navigation.details({"Id": "movie"})
 	var original: DetailsView = app.page.get_child(0)
 	original.person_requested.emit({"Id": "person", "Name": "Example person", "Type": "Director"})
 	await settle()
@@ -561,4 +562,4 @@ func check_credits(app: Node, api: FixtureApi) -> void:
 	check(app.page.get_child(0) == credits and credits.field.text == "Another movie", "Back restores the person page and search")
 	credits.back_requested.emit()
 	await settle()
-	check(app.page.get_child(0) == original and app.credit_history.is_empty(), "Back from the person restores the originating details")
+	check(app.page.get_child(0) == original and app.navigation.credit_history.is_empty(), "Back from the person restores the originating details")

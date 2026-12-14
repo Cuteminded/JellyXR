@@ -1,0 +1,333 @@
+extends RefCounted
+
+signal page_cleared
+signal browsing_requested
+signal libraries_changed(views: Array)
+signal photo_requested(item: Dictionary)
+signal play_requested(item: Dictionary, from_start: bool)
+signal settings_opened(view: SettingsView)
+
+const PersonView = preload("res://scripts/ui/person_view.gd")
+const DownloadsView = preload("res://scripts/ui/downloads_view.gd")
+
+var api: JellyfinClient
+var settings: JellyXRSettings
+var shell: UiShell
+var viewport: SubViewport
+var panel: MeshInstance3D
+var keyboard: VRKeyboard
+var page: VBoxContainer
+var status: Label
+var libraries_loaded := false
+var library_generation := 0
+var library_results: Dictionary = {}
+var library_folder_path: Array = []
+var library_navigation_states: Dictionary = {}
+var page_generation := 0
+var browsing_return_page: Control
+var browsing_return_heading := ""
+var browsing_return_status := ""
+var credit_history: Array[Dictionary] = []
+
+func setup(ui: UiShell, menu: MeshInstance3D, input: VRKeyboard) -> void:
+	shell = ui
+	panel = menu
+	keyboard = input
+	page = ui.page
+	status = ui.status
+	viewport = ui.get_viewport()
+	shell.navigate.connect(open_library)
+	shell.screen_settings.connect(show_settings)
+	shell.return_from_settings.connect(restore_browsing_page)
+
+func reset_history() -> void:
+	clear_credit_history()
+	library_navigation_states.clear()
+	library_folder_path.clear()
+
+func reset_libraries() -> void:
+	library_generation += 1
+	libraries_loaded = false
+	set_library_results({})
+	shell.selected_id = ""
+
+func clear_page(keep_browsing_return: bool = false) -> void:
+	shell.set_content_loading(false)
+	if not keep_browsing_return and is_instance_valid(browsing_return_page):
+		browsing_return_page.queue_free()
+		browsing_return_page = null
+	shell.set_settings_mode(false)
+	page_generation += 1
+	page_cleared.emit()
+	shell.heading.show()
+	browsing_requested.emit()
+	keyboard.hide()
+	for child in page.get_children():
+		page.remove_child(child)
+		child.queue_free()
+
+func show_library() -> void:
+	var title := "Home"
+	if shell.selected_id == UiShell.FAVOURITES_ID: title = UiShell.FAVOURITES_TITLE
+	if shell.buttons.has(shell.selected_id): title = shell.buttons[shell.selected_id].text
+	open_library(shell.selected_id, title, library_folder_path.duplicate(true), library_navigation_states)
+
+func open_library(id: String, title: String, folder_path: Array = [], navigation_states: Dictionary = {}) -> void:
+	if id == UiShell.DOWNLOADS_ID:
+		_show_downloads()
+		return
+	clear_credit_history()
+	library_navigation_states = navigation_states.duplicate(true)
+	clear_page()
+	var loading_page := {"generation": page_generation}
+	shell.set_signed_in(true)
+	shell.select(id, title)
+	var library := LibraryView.new()
+	library.api = api
+	library.library_id = id
+	library.library_name = title
+	library.favourites_only = id == UiShell.FAVOURITES_ID
+	var library_type: String = shell.library_types.get(id, "")
+	library.collection_mode = library_type == "boxsets"
+	library.folder_mode = library_type in ["homevideos", "musicvideos", "photos"]
+	library_folder_path = folder_path.duplicate(true)
+	library.folder_path = library_folder_path.duplicate(true)
+	library.navigation_states = library_navigation_states.duplicate(true)
+	library.folder_changed.connect(func(path: Array): library_folder_path = path)
+	api.library_sort_by = settings.library_sort_by
+	api.library_sort_order = settings.library_sort_order
+	library.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	library.status.connect(func(message: String):
+		if library == browsing_return_page:
+			browsing_return_status = message
+		else:
+			status.text = message)
+	library.loading_changed.connect(func(loading: bool):
+		if library.get_parent() != page: return
+		if loading: loading_page.generation = page_generation
+		if loading_page.generation != page_generation: return
+		if loading: shell.set_content_loading(true)
+		else: shell.finish_content_loading())
+	library.selected.connect(details)
+	page.add_child(library)
+	library.field.focus_entered.connect(func(): keyboard.edit.call_deferred(library.field, VRKeyboard.FieldType.SEARCH))
+	if not libraries_loaded: load_libraries()
+
+func _show_downloads() -> void:
+	if api.token.is_empty() or not shell.signed_in: return
+	clear_credit_history()
+	clear_page()
+	shell.select(UiShell.DOWNLOADS_ID, UiShell.DOWNLOADS_TITLE)
+	status.text = ""
+	page.add_child(DownloadsView.new())
+
+func load_libraries() -> void:
+	libraries_loaded = true
+	library_generation += 1
+	var generation := library_generation
+	shell.clear_libraries()
+	Widgets.label("Loading...", shell.libraries, 17)
+	set_library_results({})
+	var result := await api.views()
+	if generation != library_generation: return
+	if result.ok:
+		shell.set_libraries(result.data.get("Items", []), settings)
+	else:
+		shell.clear_libraries()
+		Widgets.label("Could not load libraries", shell.libraries, 17)
+		Widgets.button("Retry libraries", load_libraries, shell.libraries).add_theme_font_size_override("font_size", 17)
+	set_library_results(result)
+
+func set_library_results(result: Dictionary) -> void:
+	library_results = result
+	libraries_changed.emit(result.get("data", {}).get("Items", []) if result.get("ok", false) else [])
+	for child in page.get_children():
+		if child is SettingsView: child.set_library_results(result)
+
+func details(item: Dictionary, season: Dictionary = {}) -> void:
+	var person_page: LibraryView
+	for child in page.get_children():
+		if child is PersonView:
+			person_page = child
+		elif child is LibraryView:
+			library_navigation_states = child.save_navigation_state()
+	if item.get("Type", "") == "Photo":
+		photo_requested.emit(item)
+		return
+	page_generation += 1
+	var current := page_generation
+	status.text = ""
+	shell.set_content_loading(true)
+	var result := await api.details(item.Id)
+	if current != page_generation: return
+	if not result.ok:
+		shell.set_content_loading(false)
+		status.text = result.error
+		return
+	var detail: Dictionary = result.data
+	if is_instance_valid(person_page): _remember_credit_page(person_page)
+	clear_page()
+	shell.set_content_loading(true)
+	var view := DetailsView.new()
+	view.item = detail
+	view.api = api
+	view.initial_season = season
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	view.play_requested.connect(play_requested.emit.bind(false))
+	view.play_from_start_requested.connect(play_requested.emit.bind(true))
+	view.version_requested.connect(choose_media_version)
+	view.back_requested.connect(_back_from_title)
+	view.person_requested.connect(_show_person.bind(view))
+	page.add_child(view)
+	if not credit_history.is_empty(): view.back_button.text = "Back to person"
+	status.text = "Ready."
+	shell.finish_content_loading()
+
+func _show_person(person: Dictionary, source: DetailsView) -> void:
+	if source.get_parent() != page or not person.get("Id"): return
+	_remember_credit_page(source)
+	clear_page()
+	var view := PersonView.new()
+	view.api = api
+	view.person = person
+	view.excluded_title_id = str(source.item.Id)
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	view.back_requested.connect(_restore_credit_page)
+	view.selected.connect(details)
+	status.text = ""
+	page.add_child(view)
+	view.field.focus_entered.connect(func(): keyboard.edit.call_deferred(view.field, VRKeyboard.FieldType.SEARCH))
+	view.back_button.grab_focus.call_deferred()
+
+func _remember_credit_page(view: Control) -> void:
+	credit_history.append({
+		"view": view,
+		"focus": viewport.gui_get_focus_owner(),
+		"heading": shell.heading.text,
+		"status": status.text,
+	})
+	view.hide()
+	view.reparent(viewport)
+
+func _back_from_title() -> void:
+	if credit_history.is_empty():
+		show_library()
+	else:
+		_restore_credit_page()
+
+func _restore_credit_page() -> void:
+	var previous: Dictionary = credit_history.pop_back()
+	clear_page()
+	var view: Control = previous.view
+	view.reparent(page)
+	view.show()
+	shell.heading.text = previous.heading
+	status.text = previous.status
+	var focus: Control = previous.focus
+	if is_instance_valid(focus) and view.is_ancestor_of(focus): focus.grab_focus.call_deferred()
+
+func clear_credit_history() -> void:
+	for entry in credit_history: entry.view.queue_free()
+	credit_history.clear()
+
+func choose_media_version(item: Dictionary) -> void:
+	var sources: Array = item.get("MediaSources", []) if item.get("MediaSources") else []
+	clear_page()
+	shell.heading.text = "Playback"
+	panel.show()
+	Widgets.button("Back to details", details.bind(item.get("ExtraReturnItem", item), item.get("ExtraReturnSeason", {})), page)
+	var title := Widgets.label("Choose a version", page, 36)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var name_label := Widgets.label(DetailsMetadata.title(item), page, 26)
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	page.add_child(scroll)
+	var choices := VBoxContainer.new()
+	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	choices.add_theme_constant_override("separation", 12)
+	scroll.add_child(choices)
+	for index in range(sources.size()):
+		var source: Dictionary = sources[index]
+		var selected := item.duplicate(true)
+		selected["SelectedMediaSourceId"] = str(source.get("Id", ""))
+		var label := str(source.get("Name", "")) if source.get("Name") else "Version %d" % (index + 1)
+		var button := Widgets.button(label, play_requested.emit.bind(selected, false), choices)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.disabled = selected.SelectedMediaSourceId.is_empty()
+		if index == 0: button.grab_focus.call_deferred()
+	status.text = "Select the version to play."
+
+func return_to_title(item: Dictionary, refresh: bool = false) -> void:
+	shell.set_content_loading(false)
+	if refresh: panel.show()
+	if is_instance_valid(browsing_return_page): restore_browsing_page()
+	if item.is_empty():
+		show_library()
+		return
+	if item.has("ExtraReturnItem"):
+		await details(item.ExtraReturnItem, item.get("ExtraReturnSeason", {}))
+		return
+	var target_id := str(item.get("SeriesId", "")) if item.get("Type", "") == "Episode" else str(item.Id)
+	if item.has("MovieParentId"): target_id = str(item.MovieParentId)
+	if target_id.is_empty(): target_id = str(item.Id)
+	var season: Dictionary = {}
+	if item.get("Type", "") == "Episode" and item.get("SeasonId"):
+		season = {"Id": item.SeasonId, "Name": "Season %d" % int(item.get("ParentIndexNumber", 0)), "IndexNumber": item.get("ParentIndexNumber")}
+	for child in page.get_children():
+		if not refresh and child is DetailsView and str(child.item.Id) == target_id:
+			page_generation += 1
+			browsing_requested.emit()
+			keyboard.hide()
+			if child.series_browser and not season.is_empty() and str(child.series_browser.selected_season.get("Id", "")) != str(season.Id):
+				child.series_browser.open_season(season)
+			return
+	await details({"Id": target_id}, season)
+
+func settings_open() -> bool:
+	return page.get_children().any(func(child: Node): return child is SettingsView)
+
+func show_settings() -> void:
+	if api.token.is_empty() or not shell.signed_in: return
+	_preserve_browsing_page()
+	panel.show()
+	shell.heading.text = "Settings"
+	shell.set_settings_mode(true)
+	var view := SettingsView.new()
+	view.navigation_host = shell.settings_navigation
+	view.settings = settings
+	view.library_results = library_results
+	view.library_changed.connect(shell.refresh_library_visibility.bind(settings))
+	view.retry_libraries_requested.connect(load_libraries)
+	view.api = api
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	settings_opened.emit(view)
+	view.status.connect(func(message: String): status.text = message)
+	page.add_child(view)
+	status.text = "Changes take effect as you make them."
+
+func _preserve_browsing_page() -> void:
+	for child in page.get_children():
+		if child is LibraryView or child is DetailsView:
+			browsing_return_page = child
+			browsing_return_heading = shell.heading.text
+			browsing_return_status = status.text
+			child.hide()
+			child.reparent(viewport)
+	clear_page(true)
+
+func restore_browsing_page() -> void:
+	if not is_instance_valid(browsing_return_page):
+		show_library()
+		return
+	var previous := browsing_return_page
+	browsing_return_page = null
+	clear_page()
+	previous.reparent(page)
+	previous.show()
+	shell.heading.text = browsing_return_heading
+	status.text = browsing_return_status
+	panel.show()

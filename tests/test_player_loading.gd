@@ -12,19 +12,19 @@ func _initialize() -> void:
 func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
-	app.video.queue_free()
+	app.playback.video.queue_free()
 	var backend := BufferingVideo.new()
 	app.add_child(backend)
-	app.video = backend
+	app.playback.video = backend
 	var indicator: PlayerLoading = app.world.player_loading
 	assert(not indicator.visible, "Loading is hidden before playback")
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	app.screen.show()
 	app._show_playback()
 	assert(indicator.is_visible_in_tree(), "Loading appears while the decoder prepares")
 	app.player_overlay.hide()
 	assert(indicator.is_visible_in_tree(), "Hiding controls keeps loading visible")
-	app._video_prepared()
+	app.playback.video_prepared()
 	assert(not indicator.visible, "Prepared playback hides loading")
 	backend.buffering = true
 	app._process(0.01)
@@ -44,12 +44,12 @@ func run_checks() -> void:
 	backend.paused = true
 	app._update_timeline()
 	assert(not indicator.visible, "Pausing alone does not show loading")
-	app.seeking = true
+	app.playback.state = app.playback.PlaybackState.SEEKING
 	app._update_timeline()
 	assert(indicator.visible, "Transcoded seeks show loading")
 	app._error("Test playback error")
 	assert(not indicator.visible, "Errors clear loading")
-	app.playing = true
+	app.playback.state = app.playback.PlaybackState.PREPARING
 	app.screen.show()
 	app._update_timeline()
 	await app._stop(false)

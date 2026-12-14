@@ -40,7 +40,7 @@ func run_checks() -> void:
 	root.add_child(app)
 	app.set_process(false)
 	app.api.queue_free()
-	app.video.queue_free()
+	app.playback.video.queue_free()
 	var api := FixtureApi.new()
 	var video := FixtureVideo.new()
 	app.add_child(api)
@@ -48,36 +48,36 @@ func run_checks() -> void:
 	api.server = "https://fixture.invalid"
 	api.progress_during_stop = func(): app._process(10.0)
 	app.api = api
-	app.video = video
-	app.session.api = api
+	app.playback.video = video
+	app.playback.session.api = api
 	for sample in [[true, 123456, 300000000, 1234560000], [false, 0, 900000000, 900000000]]:
 		api.reports.clear()
-		app.session.item = {"Id": "movie", "UserData": {"PlaybackPositionTicks": 300000000}}
-		app.session.source = {"Id": "source"}
-		app.session.media_source_id = "source"
-		app.session.session_id = "original"
-		app.session.method = "DirectPlay"
-		app.session.active_playback_mode = "auto"
-		app.session.started = sample[0]
-		app.session.fallback_attempted = false
-		app.session.position_ticks = sample[2]
-		app.reporting.stream_opened(app.session)
-		app.playing = true
-		app.decoder_ready = sample[0]
+		app.playback.session.item = {"Id": "movie", "UserData": {"PlaybackPositionTicks": 300000000}}
+		app.playback.session.source = {"Id": "source"}
+		app.playback.session.media_source_id = "source"
+		app.playback.session.session_id = "original"
+		app.playback.session.method = "DirectPlay"
+		app.playback.session.active_playback_mode = "auto"
+		app.playback.session.started = sample[0]
+		app.playback.session.fallback_attempted = false
+		app.playback.session.position_ticks = sample[2]
+		app.playback.reporting.stream_opened(app.playback.session)
+		app.playback.state = app.playback.PlaybackState.PLAYING if sample[0] else app.playback.PlaybackState.PREPARING
 		video.position = sample[1]
 		if sample[0]:
-			await app._video_failed("Fixture decoder failure")
+			await app.playback.video_failed("Fixture decoder failure")
 		else:
 			video.decode_rejected = true
 			app._process(0.25)
 		var request: Dictionary = api.reports.back()
+		check(app.playback.state == app.playback.PlaybackState.RECOVERING, "Fallback stays in recovery until the decoder is ready")
 		check(request.path.ends_with("/PlaybackInfo") and request.body.StartTimeTicks == sample[3], "Fallback requests the current position, including when progress runs during the stopped report")
 		check(video.opened_at == int(sample[3] / 10000), "The replacement HLS decoder resumes at the saved position")
 		app._process(10.0)
-		check(app.session.position_ticks == sample[3], "Loading the replacement stream does not overwrite its resume position")
+		check(app.playback.session.position_ticks == sample[3], "Loading the replacement stream does not overwrite its resume position")
 		if sample[0]:
 			check(api.reports[0].body.PositionTicks == sample[3], "The stopped report records the position before the decoder resets")
-	app.playing = false
+	app.playback.state = app.playback.PlaybackState.IDLE
 	app.queue_free()
 	await process_frame
 	print("Transcode recovery checks: ", "PASS" if failures == 0 else str(failures) + " failures")
