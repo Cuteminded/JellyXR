@@ -79,7 +79,7 @@ func run_checks() -> void:
 	var screen_transform: Transform3D = app.screen.global_transform
 	app.display.select_projection(VideoProjection.Mode.EQUIRECTANGULAR)
 	check(app.world.panorama.visible and app.screen.mesh == null, "360 uses the sphere instead of the screen")
-	check(not app.world.cinema.visible, "The cinema cannot obscure the panorama")
+	check(not app.world.theatre.visible, "Theatre cannot obscure the panorama")
 	check(app.settings.environment == "Theatre", "360 preserves the preferred environment")
 	check(app.world.panorama.global_position.is_equal_approx(app.world.camera.global_position), "The viewer starts at the sphere center")
 	check(app.screen.global_transform.is_equal_approx(screen_transform), "Entering 360 preserves playback controls placement")
@@ -111,10 +111,10 @@ func run_checks() -> void:
 	check(app.world.panoramic and app.display.mode == Stereo.Mode.TOP_BOTTOM, "Decoder fallback preserves manual projection and stereo choices")
 	app.screen.hide()
 	app.world._process(0.0)
-	check(not app.world.panorama.visible and app.world.cinema.visible, "Stopping hides the panorama and restores the environment")
+	check(not app.world.panorama.visible and app.world.theatre.visible, "Stopping hides the panorama and restores the environment")
 	app.screen.show()
 	app.display.select_projection(VideoProjection.Mode.SCREEN)
-	check(not app.world.panorama.visible and app.screen.mesh != null and app.world.cinema.visible, "Screen mode restores cinema playback")
+	check(not app.world.panorama.visible and app.screen.mesh != null and app.world.theatre.visible, "Screen mode restores Theatre playback")
 	app.display.projection_overridden = false
 	app.display.stereo_overridden = false
 	await app._play_stream("", {"Path": "Beach.360.mp4"}, 0)
@@ -224,7 +224,7 @@ func check_180_playback(app: Node) -> void:
 	await app._play_stream("", {"Path": "Beach (vr180).mp4"}, 0)
 	check(app.world.panoramic and is_equal_approx(app.world.panorama_angle, PI), "180 stream creates a hemisphere")
 	check(app.display.mode == Stereo.Mode.FULL_SBS, "A VR180 filename selects Full SBS without a separate stereo tag")
-	check(app.screen.mesh == null and not app.world.cinema.visible, "180 hides the screen and cinema")
+	check(app.screen.mesh == null and not app.world.theatre.visible, "180 hides the screen and Theatre")
 	var arrays: Array = app.world.panorama.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -254,4 +254,4 @@ func check_180_playback(app: Node) -> void:
 	app.display.select_projection(VideoProjection.Mode.EQUIRECTANGULAR)
 	check(is_equal_approx(app.world.panorama_angle, TAU), "Switching from 180 to 360 restores the full sphere")
 	app.display.select_projection(VideoProjection.Mode.SCREEN)
-	check(not app.world.panorama.visible and app.screen.mesh != null and app.world.cinema.visible, "Switching from panorama to screen restores the cinema")
+	check(not app.world.panorama.visible and app.screen.mesh != null and app.world.theatre.visible, "Switching from panorama to screen restores Theatre")

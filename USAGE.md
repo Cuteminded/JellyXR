@@ -123,7 +123,7 @@ Open **Settings**, then choose **Screen**. If your chosen background allows scre
 
 If the screen is facing the wrong way, look in the direction you want to watch and use your headset's recenter command.
 
-**Cinema** and **Theatre** have fixed screens. To move or resize the screen yourself, choose **Void** or **Passthrough** under **Settings > Environment**.
+**Theatre** has a fixed screen. To move or resize the screen yourself, choose **Void** or **Passthrough** under **Settings > Environment**.
 
 Select **Reset to defaults** on the Screen page to restore the usual screen size and position. This keeps your chosen background and video format. Settings are saved as you change them.
 
@@ -134,11 +134,10 @@ Open **Settings > Environment** and choose:
 | Background | What you see |
 | --- | --- |
 | Void | A dark background with an adjustable screen. This is the default. |
-| Cinema | A detailed cinema with a fixed screen at the front. |
-| Theatre | A simpler cinema with a fixed screen. |
 | Passthrough | Your real room around the video screen, if your headset supports it. |
+| Theatre | A virtual theatre with a fixed screen at the front. |
 
-If your device does not support Passthrough, you cannot select it. In Cinema and Theatre, black bars keep the picture from looking stretched.
+If your device does not support Passthrough, you cannot select it. In Theatre, black bars keep the picture from looking stretched.
 
 ## Watch a 3D video
 

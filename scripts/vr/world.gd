@@ -16,7 +16,8 @@ var panorama: MeshInstance3D
 var panoramic := false
 var panorama_angle := TAU
 var material: ShaderMaterial
-var cinema: CinemaEnvironment
+var theatre: TheatreEnvironment
+var theatre_transform := Transform3D.IDENTITY
 var passthrough := PassthroughEnvironment.new()
 var player_overlay: PlayerOverlay
 var panoramic_controls: Node3D
@@ -40,7 +41,6 @@ func setup() -> void:
 	passthrough.setup(get_viewport(), world_environment.environment, xr)
 	if settings.environment == "Passthrough" and not passthrough.is_supported():
 		settings.environment = "Void"
-	apply_environment()
 	var origin := XROrigin3D.new()
 	add_child(origin)
 	if immersive:
@@ -93,7 +93,7 @@ func setup() -> void:
 	screen.add_child(player_loading)
 	player_skip_popup = PlayerSkipPopup.new()
 	screen.add_child(player_skip_popup)
-	_build_cinema()
+	apply_environment()
 	if immersive:
 		controller_models = OpenXRRenderModelManager.new()
 		controller_models.render_model_added.connect(_prepare_controller_model)
@@ -208,18 +208,25 @@ func _prepare_controller_model(node: Node) -> void:
 	for child in node.get_children():
 		_prepare_controller_model(child)
 
-func _build_cinema() -> void:
-	cinema = CinemaEnvironment.new()
-	add_child(cinema)
-	cinema.build(settings.environment == "Theatre")
-	cinema.visible = settings.is_cinema()
+func recenter_theatre(viewer: Transform3D) -> void:
+	theatre_transform = TheatreEnvironment.recentered_transform(viewer, theatre_transform)
+	if theatre != null: theatre.global_transform = theatre_transform
 
 func apply_environment() -> void:
-	var immersive_video := panoramic and screen != null and screen.visible
+	var immersive_video := panoramic and screen.visible
 	passthrough.apply(settings.environment == "Passthrough" and not immersive_video)
-	if cinema != null:
-		if settings.is_cinema(): cinema.set_low_res(settings.environment == "Theatre")
-		cinema.visible = settings.is_cinema() and not immersive_video
+	if not settings.has_fixed_screen() or immersive_video:
+		if theatre != null: theatre.hide()
+		return
+	if theatre == null:
+		theatre = TheatreEnvironment.new()
+		add_child(theatre)
+		theatre.global_transform = theatre_transform
+		theatre.build()
+	elif theatre.visible:
+		return
+	theatre.show()
+	screen.global_transform = theatre.projection_transform()
 
 func set_panoramic(enabled: bool, horizontal_angle: float = TAU) -> void:
 	panoramic = enabled

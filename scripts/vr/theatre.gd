@@ -1,4 +1,4 @@
-class_name Cinema
+class_name TheatreEnvironment
 extends Node3D
 
 const FLOOR := -1.6
@@ -41,11 +41,11 @@ func build() -> void:
 	screen_frame.position = SCREEN_POSITION - Vector3(0, 0, 0.06)
 	add_child(screen_frame)
 
-func recenter(viewer: Transform3D) -> void:
+static func recentered_transform(viewer: Transform3D, previous := Transform3D.IDENTITY) -> Transform3D:
 	var forward := -viewer.basis.z
 	forward.y = 0.0
-	if forward.length_squared() < 0.001: return
-	global_transform = Transform3D(Basis.looking_at(forward.normalized(), Vector3.UP), viewer.origin)
+	if forward.length_squared() < 0.001: return previous
+	return Transform3D(Basis.looking_at(forward.normalized(), Vector3.UP), viewer.origin)
 
 func projection_transform() -> Transform3D:
 	return global_transform * Transform3D(Basis.IDENTITY, SCREEN_POSITION)

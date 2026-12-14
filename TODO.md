@@ -96,7 +96,7 @@ These are jellyXR features rather than Jellyfin feature gaps.
 
 - [x] Browse and control playback with VR controllers and an on-screen keyboard.
 - [x] Adjust screen width, distance, height, and curvature in supported environments.
-- [x] Choose Void, Cinema, Theatre, or supported-device Passthrough environments.
+- [x] Choose Void, Passthrough (on supported devices), or Theatre environments.
 - [x] Select 2D, half-SBS, full-SBS, and top-bottom layouts, with an eye-swap option.
 - [x] Select flat-screen, 180-degree, or 360-degree projection, with automatic detection for supported metadata and filenames.
 - [x] Save screen, environment, library sorting, and playback quality settings.

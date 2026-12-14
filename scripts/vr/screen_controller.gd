@@ -74,10 +74,10 @@ func _apply_video_presentation(source: Dictionary, session: PlaybackSession) -> 
 func resize() -> void:
 	var panoramic := projection_mode != VideoProjection.Mode.SCREEN
 	var aspect_ratio := 16.0 / 9.0 if panoramic else Stereo.aspect(video_size.x, video_size.y, mode)
-	var fixed_screen := world.settings.is_cinema() and not panoramic
+	var fixed_screen := world.settings.has_fixed_screen() and not panoramic
 	var dimensions := Vector2(world.settings.width, world.settings.width / aspect_ratio)
 	if panoramic: dimensions = Vector2(3.6, 3.6 / aspect_ratio)
-	elif fixed_screen: dimensions = world.cinema.video_size(aspect_ratio)
+	elif fixed_screen: dimensions = world.theatre.video_size(aspect_ratio)
 	var curvature := 0.0 if fixed_screen or panoramic else world.settings.curvature
 	world.screen.mesh = null if panoramic else Stereo.mesh(dimensions.x, aspect_ratio, curvature)
 	material.set_shader_parameter("stereo", mode != Stereo.Mode.MONO)
@@ -99,14 +99,11 @@ func select_stereo(value: int) -> void:
 	resize()
 
 func change_environment() -> void:
-	var was_in_cinema := world.cinema.visible
+	var leaving_theatre := world.theatre != null and world.theatre.visible and not world.settings.has_fixed_screen()
 	world.apply_environment()
-	if projection_mode == VideoProjection.Mode.SCREEN:
-		if world.cinema.visible:
-			world.screen.global_transform = world.cinema.projection_transform()
-		elif was_in_cinema:
-			world.screen.global_basis = recentered_view.basis
-			_position_floating_screen(recentered_view.origin)
+	if leaving_theatre and projection_mode == VideoProjection.Mode.SCREEN:
+		world.screen.global_basis = recentered_view.basis
+		_position_floating_screen(recentered_view.origin)
 	resize()
 
 func recenter() -> void:
@@ -118,7 +115,7 @@ func recenter_video() -> void:
 	world.stop_screen_move()
 	recentered_view = world.camera.global_transform
 	world.screen.global_basis = world.camera.global_basis
-	world.cinema.recenter(world.camera.global_transform)
+	world.recenter_theatre(recentered_view)
 	world.panorama.global_position = world.camera.global_position
 	world.panorama.global_rotation = Vector3(0.0, world.camera.global_rotation.y, 0.0)
 	position_screen()
@@ -128,8 +125,8 @@ func recenter_video() -> void:
 func position_screen() -> void:
 	if projection_mode != VideoProjection.Mode.SCREEN:
 		world.screen.global_position = world.camera.global_position - world.screen.global_basis.z * 3.0
-	elif world.settings.is_cinema():
-		world.screen.global_transform = world.cinema.projection_transform()
+	elif world.settings.has_fixed_screen():
+		world.screen.global_transform = world.theatre.projection_transform()
 	else:
 		_position_floating_screen(world.camera.global_position)
 

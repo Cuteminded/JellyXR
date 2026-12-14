@@ -17,7 +17,6 @@ jellyXR uses third-party software and assets under their own licenses:
 - Godot and Android components retain their original licenses and copyright notices.
 - Android playback uses [AndroidX Media3 / ExoPlayer](https://github.com/androidx/media), copyright The Android Open Source Project, under the [Apache License, Version 2.0](https://github.com/androidx/media/blob/1.8.0/LICENSE).
 - Icons in the player and library come from [Google's Material Symbols Rounded](https://github.com/google/material-design-icons).
-- The virtual cinema is based on [Comicaroid's Cinema/Movie Theater Interior](https://sketchfab.com/3d-models/cinemamovie-theater-interior-dcaf6cdebcad4f03879c24186da257ee), licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
 
 ## Media artwork
 

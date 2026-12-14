@@ -94,7 +94,7 @@ func run_checks() -> void:
 	check(restored.transcode_max_fps == 30, "Existing settings without a frame rate limit keep the 30 fps default.")
 	check(not restored.follow_screen, "Existing settings without screen following keep a stationary screen.")
 	config.set_value("screen", "environment_version", 1)
-	for names in [["Theatre", "Theatre"], ["Theatre LowRes", "Void"], [123, "Void"]]:
+	for names in [["Theatre", "Theatre"], ["Cinema", "Void"], ["Theatre LowRes", "Void"], [123, "Void"]]:
 		config.set_value("screen", "environment", names[0])
 		check(config.save(path) == OK, "Environment fixture can be saved.")
 		restored.load_settings(path)
@@ -161,11 +161,11 @@ func run_checks() -> void:
 	fixture.distance = 6.0
 	fixture.height = 1.0
 	fixture.curvature = 0.8
-	fixture.environment = "Cinema"
+	fixture.environment = "Theatre"
 	fixture.server = "https://example.com"
 	var reset: Button = view.reset_screen_button
 	reset.pressed.emit()
-	check(is_equal_approx(fixture.width, 3.6) and is_equal_approx(fixture.distance, 3.0) and is_equal_approx(fixture.height, 0.0) and fixture.curvature == 0.0 and fixture.environment == "Cinema", "Reset restores screen defaults while preserving the separate environment selection.")
+	check(is_equal_approx(fixture.width, 3.6) and is_equal_approx(fixture.distance, 3.0) and is_equal_approx(fixture.height, 0.0) and fixture.curvature == 0.0 and fixture.environment == "Theatre", "Reset restores screen defaults while preserving the separate environment selection.")
 	check(fixture.library_sort_by == "PremiereDate" and fixture.library_sort_order == "Descending" and fixture.server == "https://example.com", "Screen reset preserves library and connection preferences.")
 	check(fixture.saves == 4 and changes == ["screen", "screen"], "Reset applies immediately and saves once.")
 	var restored_slider: HSlider = view.screen_dimensions.get_child(0).get_child(1)
@@ -176,25 +176,21 @@ func run_checks() -> void:
 	environment_tab.button_pressed = true
 	environment_tab.pressed.emit()
 	check(view.sections[2].visible and not view.sections[1].visible, "Environment has its own settings page.")
-	var cinema_choice: CheckBox = view.environment_buttons["Cinema"]
-	cinema_choice.button_pressed = true
-	cinema_choice.pressed.emit()
-	var cinema_slider: HSlider = view.screen_dimensions.get_child(0).get_child(1)
-	check(not cinema_slider.editable, "Fixed Cinema projection disables Void screen positioning.")
-	var low_res_choice: CheckBox = view.environment_buttons["Theatre"]
-	low_res_choice.button_pressed = true
-	low_res_choice.pressed.emit()
-	check(fixture.environment == "Theatre" and fixture.is_cinema(), "Theatre is a separate cinema option.")
+	check(view.environment_buttons.keys() == ["Void", "Passthrough", "Theatre"], "Only the three supported environments are listed.")
+	var theatre_choice: CheckBox = view.environment_buttons["Theatre"]
+	theatre_choice.button_pressed = true
+	theatre_choice.pressed.emit()
+	check(fixture.environment == "Theatre" and fixture.has_fixed_screen(), "Selecting Theatre enables fixed screen mode.")
 	check(not (view.screen_dimensions.get_child(0).get_child(1) as HSlider).editable, "Theatre has a fixed screen.")
 	var saved := JellyXRSettings.new()
 	saved.device_id = "test-device"
 	saved.environment = "Theatre"
-	var low_res_path := "user://settings-lowres-test.cfg"
-	check(saved.save(low_res_path) == OK, "Theatre selection can be saved.")
-	var restored_low_res := JellyXRSettings.new()
-	restored_low_res.load_settings(low_res_path)
-	check(restored_low_res.environment == "Theatre", "Theatre selection survives restarting the app.")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(low_res_path))
+	var theatre_path := "user://settings-theatre-test.cfg"
+	check(saved.save(theatre_path) == OK, "Theatre selection can be saved.")
+	var restored_theatre := JellyXRSettings.new()
+	restored_theatre.load_settings(theatre_path)
+	check(restored_theatre.environment == "Theatre", "Theatre selection survives restarting the app.")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(theatre_path))
 	var passthrough_choice: CheckBox = view.environment_buttons["Passthrough"]
 	check(passthrough_choice.disabled, "Unsupported devices cannot select Passthrough.")
 	passthrough_choice.disabled = false
@@ -209,8 +205,8 @@ func run_checks() -> void:
 		view.scroll.scroll_vertical = 10000
 		await capture("settings-screen-position")
 		view._show_section(2)
-	cinema_choice.button_pressed = true
-	cinema_choice.pressed.emit()
+	theatre_choice.button_pressed = true
+	theatre_choice.pressed.emit()
 	passthrough_choice.disabled = true
 	if "--capture" in OS.get_cmdline_user_args():
 		await capture("settings-environment")

@@ -488,8 +488,8 @@ func _build_screen_position(parent: VBoxContainer) -> void:
 func _screen_position_hint() -> String:
 	if projection_mode != VideoProjection.Mode.SCREEN:
 		return "Screen position does not affect 180° or 360° video. Recenter to change your forward direction."
-	if settings.is_cinema():
-		return "Cinema and Theatre have fixed screens. Choose Void or Passthrough on the Environment page to adjust it."
+	if settings.has_fixed_screen():
+		return "Theatre has a fixed screen. Choose Void or Passthrough on the Environment page to adjust it."
 	return "Set the screen size, distance, height and curve."
 
 func _build_environment(parent: VBoxContainer) -> void:
@@ -497,26 +497,23 @@ func _build_environment(parent: VBoxContainer) -> void:
 	environment_choices = VBoxContainer.new()
 	environment_choices.add_theme_constant_override("separation", 16)
 	parent.add_child(environment_choices)
-	var adjustable := _card(environment_choices, "Void & Passthrough")
-	var fixed := _card(environment_choices, "Cinema & Theatre")
+	var adjustable := _card(environment_choices, "Adjustable screen")
+	var fixed := _card(environment_choices, "Fixed screen")
 	var group := ButtonGroup.new()
-	var descriptions := [
-		"A dark background. Change the screen size and position in Screen settings.",
-		_passthrough_description(),
-		"A cinema with a fixed screen. Recenter to face it.",
-		"A simpler cinema with a fixed screen. Recenter to face it."
-	]
-	var values := ["Void", "Passthrough", "Cinema", "Theatre"]
-	for index in range(values.size()):
-		var value: String = values[index]
-		var card := adjustable if index < 2 else fixed
+	var descriptions := {
+		"Void": "A dark background. Change the screen size and position in Screen settings.",
+		"Passthrough": _passthrough_description(),
+		"Theatre": "Watch from a seat in a virtual theatre. Recenter to face the screen."
+	}
+	for value: String in JellyXRSettings.ENVIRONMENTS:
+		var card := fixed if value == "Theatre" else adjustable
 		var choice := _choice(value, value == settings.environment, group, card,
 			func(): settings.environment = value; _rebuild_screen(); environment_changed.emit(); _save())
 		environment_buttons[value] = choice
-		_hint(descriptions[index], card)
+		_hint(descriptions[value], card)
 		if value == "Passthrough" and not passthrough_supported:
 			choice.disabled = true
-			choice.tooltip_text = descriptions[index]
+			choice.tooltip_text = descriptions[value]
 	_build_follow_switch(adjustable)
 
 func _passthrough_description() -> String:
@@ -572,7 +569,7 @@ func _slider(entry: Array, parent: Node) -> void:
 	slider.max_value = entry[3]
 	slider.step = 0.05
 	slider.value = settings.get(entry[1])
-	slider.editable = not settings.is_cinema() and projection_mode == VideoProjection.Mode.SCREEN
+	slider.editable = not settings.has_fixed_screen() and projection_mode == VideoProjection.Mode.SCREEN
 	row.add_child(slider)
 	slider.value_changed.connect(func(value: float):
 		settings.set(entry[1], value)

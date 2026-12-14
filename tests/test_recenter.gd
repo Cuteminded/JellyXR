@@ -90,12 +90,12 @@ func run_checks() -> void:
 	quit()
 
 func check_projection_placement(app: Node) -> void:
-	for environment in ["Void", "Passthrough", "Cinema", "Theatre"]:
+	for environment in ["Void", "Passthrough", "Theatre"]:
 		app.settings.environment = environment
 		app.display.change_environment()
 		app.display.recenter()
 		var screen_transform: Transform3D = app.screen.global_transform
-		var cinema_transform: Transform3D = app.world.cinema.global_transform
+		var theatre_transform: Transform3D = app.world.theatre.global_transform
 		var panorama_basis: Basis = app.world.panorama.global_basis
 		var menu_transform: Transform3D = app.panel.global_transform
 		for projection in [VideoProjection.Mode.EQUIRECTANGULAR_180, VideoProjection.Mode.EQUIRECTANGULAR, VideoProjection.Mode.SCREEN]:
@@ -103,7 +103,7 @@ func check_projection_placement(app: Node) -> void:
 			app.world.camera.rotate_y(0.5)
 			app.display.select_projection(projection)
 			assert(app.screen.global_transform.is_equal_approx(screen_transform), "Changing projection preserves screen placement")
-			assert(app.world.cinema.global_transform.is_equal_approx(cinema_transform), "Changing projection preserves cinema placement")
+			assert(app.world.theatre.global_transform.is_equal_approx(theatre_transform), "Changing projection preserves Theatre placement")
 			assert(app.world.panorama.global_basis.is_equal_approx(panorama_basis), "Changing projection preserves panorama direction")
 			assert(app.panel.global_transform.is_equal_approx(menu_transform), "Changing projection preserves menu placement")
 			assert(app.world.panoramic == (projection != VideoProjection.Mode.SCREEN), "Changing projection still updates the projection mode")
@@ -130,14 +130,13 @@ func check_screen_follow(app: Node) -> void:
 	app.display.update_follow()
 	assert(app.screen.global_transform.is_equal_approx(stationary), "Disabling following leaves the screen at its last position")
 	app.settings.follow_screen = true
-	for environment in ["Cinema", "Theatre"]:
-		app.settings.environment = environment
-		app.display.change_environment()
-		var fixed_screen: Transform3D = app.screen.global_transform
-		app.world.camera.position += Vector3.ONE
-		app.world.camera.rotate_y(0.4)
-		app.display.update_follow()
-		assert(app.screen.global_transform.is_equal_approx(fixed_screen), "Cinema and Theatre screens never follow head movement")
+	app.settings.environment = "Theatre"
+	app.display.change_environment()
+	var fixed_screen: Transform3D = app.screen.global_transform
+	app.world.camera.position += Vector3.ONE
+	app.world.camera.rotate_y(0.4)
+	app.display.update_follow()
+	assert(app.screen.global_transform.is_equal_approx(fixed_screen), "The Theatre screen never follows head movement")
 	app.settings.environment = "Void"
 	for projection in [VideoProjection.Mode.EQUIRECTANGULAR_180, VideoProjection.Mode.EQUIRECTANGULAR]:
 		app.display.projection_mode = projection
@@ -159,12 +158,12 @@ func check_playback_placement(app: Node) -> void:
 	app.playback.session = FixtureSession.new()
 	app.add_child(app.playback.video)
 	app.add_child(app.playback.session)
-	for environment in ["Void", "Cinema", "Theatre"]:
+	for environment in ["Void", "Theatre"]:
 		app.settings.environment = environment
 		app.display.change_environment()
 		app.display.recenter()
 		var screen_transform: Transform3D = app.screen.global_transform
-		var cinema_transform: Transform3D = app.world.cinema.global_transform
+		var theatre_transform: Transform3D = app.world.theatre.global_transform
 		var panorama_basis: Basis = app.world.panorama.global_basis
 		app.world.camera.position += Vector3(0.4, 0.2, 0.3)
 		app.world.camera.rotate_y(0.5)
@@ -173,12 +172,12 @@ func check_playback_placement(app: Node) -> void:
 		for path in ["Normal.mp4", "Beach.VR180.mp4", "Beach.360.mp4", "Normal.mp4"]:
 			await app._play_stream("", {"Path": path}, 0)
 			assert(app.screen.global_transform.is_equal_approx(screen_transform), "Starting a stream preserves screen placement")
-			assert(app.world.cinema.global_transform.is_equal_approx(cinema_transform), "Starting a stream preserves cinema placement")
+			assert(app.world.theatre.global_transform.is_equal_approx(theatre_transform), "Starting a stream preserves Theatre placement")
 			assert(app.world.panorama.global_basis.is_equal_approx(panorama_basis), "Starting a stream preserves panorama direction")
 			app.world.camera.rotate_y(0.2)
 
 func check_menu_placement(app: Node) -> void:
-	for environment in ["Theatre", "Cinema", "Void"]:
+	for environment in ["Theatre", "Void"]:
 		app.settings.environment = environment
 		app.display.change_environment()
 		for pitch in [-70.0, -30.0, 0.0]:

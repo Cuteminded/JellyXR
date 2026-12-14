@@ -4,6 +4,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SCREEN_HEIGHT_ORIGIN := -0.2
 const SCREEN_KEYS := ["width", "distance", "height", "curvature"]
+const ENVIRONMENTS := ["Void", "Passthrough", "Theatre"]
 const PLAYBACK_MODES := ["auto", "original", "transcoded"]
 const DEFAULT_TRANSCODE_MAX_FPS := 30
 const TRANSCODE_MAX_FPS_OPTIONS := [24, 25, 30, 50, 60]
@@ -64,7 +65,7 @@ func load_settings(path: String = PATH) -> void:
 	curvature = clampf(config.get_value("screen", "curvature", curvature), 0.0, 1.2)
 	follow_screen = config.get_value("screen", "follow_screen", false) == true
 	environment = str(config.get_value("screen", "environment", "Void"))
-	if environment not in ["Void", "Cinema", "Theatre", "Passthrough"]: environment = "Void"
+	if environment not in ENVIRONMENTS: environment = "Void"
 	server = config.get_value("connection", "server", "")
 	device_id = config.get_value("connection", "device_id", "")
 	library_sort_by = str(config.get_value("library", "sort_by", "SortName"))
@@ -97,8 +98,8 @@ func load_settings(path: String = PATH) -> void:
 func screen_height_offset() -> float:
 	return height + SCREEN_HEIGHT_ORIGIN
 
-func is_cinema() -> bool:
-	return environment in ["Cinema", "Theatre"]
+func has_fixed_screen() -> bool:
+	return environment == "Theatre"
 
 func library_preferences(id: String) -> Dictionary:
 	return _library_preferences.get(id, LIBRARY_DEFAULTS).duplicate()
