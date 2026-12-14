@@ -59,7 +59,6 @@ func setup() -> void:
 	viewport = SubViewport.new()
 	viewport.size = Vector2i(1536, 960)
 	viewport.transparent_bg = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport.gui_disable_input = false
 	add_child(viewport)
 	panel = MeshInstance3D.new()
@@ -95,6 +94,7 @@ func setup() -> void:
 	screen.add_child(player_skip_popup)
 	apply_environment()
 	if immersive:
+		_bind_menu_viewport()
 		controller_models = OpenXRRenderModelManager.new()
 		controller_models.render_model_added.connect(_prepare_controller_model)
 		origin.add_child(controller_models)
@@ -109,6 +109,7 @@ func setup() -> void:
 			origin.add_child(pointer)
 			pointers.append(pointer)
 	else:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		panel.hide()
 		var overlay := CanvasLayer.new()
 		add_child(overlay)
@@ -117,6 +118,13 @@ func setup() -> void:
 		container.stretch = true
 		overlay.add_child(container)
 		viewport.reparent(container)
+
+func _bind_menu_viewport() -> void:
+	panel.visibility_changed.connect(_update_menu_viewport)
+	_update_menu_viewport()
+
+func _update_menu_viewport() -> void:
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if panel.is_visible_in_tree() else SubViewport.UPDATE_DISABLED
 
 func _controller_button_pressed(action: String, hand: StringName) -> void:
 	var profile := ControllerBindings.active_profile(hand)

@@ -38,7 +38,7 @@ func _ready() -> void:
 	viewport = SubViewport.new()
 	viewport.size = Vector2i(1400, 360)
 	viewport.transparent_bg = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(viewport)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -91,9 +91,13 @@ func _ready() -> void:
 	_build_statistics(viewport)
 	bar.minimum_size_changed.connect(func(): _resize_viewport(quick_access.visible))
 	_resize_viewport(false)
-	visibility_changed.connect(func():
-		if not is_visible_in_tree(): close_menu())
+	visibility_changed.connect(_update_viewport)
+	tree_entered.connect(_update_viewport)
 	hide()
+
+func _update_viewport() -> void:
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if is_visible_in_tree() else SubViewport.UPDATE_DISABLED
+	if not is_visible_in_tree(): close_menu()
 
 func _build_controls(parent: Control) -> void:
 	var row := HBoxContainer.new()
