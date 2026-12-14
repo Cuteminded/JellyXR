@@ -16,11 +16,15 @@ class LibraryApi extends JellyfinClient:
 	var ancestry_requests: Array[String] = []
 	var wait_for_ancestors := false
 	signal release_ancestors
+	signal release_page
 
 	func folder_items(_term: String = "", _start: int = 0, _parent: String = "") -> Dictionary:
 		return {"ok": true, "data": {"Items": [PHOTO, SECOND]}}
 
 	func library(_term: String = "", _start: int = 0, _parent: String = "") -> Dictionary:
+		if _start == 1:
+			await release_page
+			return {"ok": true, "data": {"Items": [SECOND], "TotalRecordCount": 2}}
 		return {"ok": true, "data": {"Items": [PHOTO, SECOND]}}
 
 	func resume_items() -> Dictionary:
@@ -140,9 +144,34 @@ func run_checks() -> void:
 	await app._stop(false)
 	assert(not indicator.visible and not app.photos.loading, "Stopping a pending photo clears loading feedback")
 	await check_library_defaults(app, texture)
+	await check_cancelled_step(app, texture)
 	app.free()
 	print("Photo viewer checks: PASS")
 	quit()
+
+func check_cancelled_step(app: Node, texture: Texture2D) -> void:
+	var api: LibraryApi = app.api
+	api.wait_for_ancestors = false
+	api.token = "fixture"
+	app.shell.set_signed_in(true)
+	app.navigation.open_library("", "Home")
+	app.navigation.details(LibraryApi.PHOTO)
+	app.photos.show_texture(texture)
+	var sequence: PhotoSequence = app.photos.sequence
+	sequence.items = [LibraryApi.PHOTO]
+	sequence.offset = 1
+	sequence.has_more = true
+	app._step_photo(1)
+	assert(sequence.busy and app.photos.loading)
+	app.navigation.show_settings()
+	api.release_page.emit()
+	assert(not sequence.busy and not app.photos.loading and not app.world.player_loading.visible)
+	assert(app.photos.item == LibraryApi.PHOTO and sequence.index == 0, "Opening settings during pagination keeps the displayed photo selected")
+	app.navigation.restore_browsing_page()
+	app._step_photo(1)
+	api.release_page.emit()
+	assert(app.photos.item == LibraryApi.SECOND and sequence.index == 1, "The next action still opens the very next photo")
+	await app._stop(false)
 
 func check_library_defaults(app: Node, texture: Texture2D) -> void:
 	var api := LibraryApi.new()

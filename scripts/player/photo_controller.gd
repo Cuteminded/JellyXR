@@ -51,13 +51,13 @@ func open(selected: Dictionary, api: JellyfinClient, session: PlaybackSession) -
 	display.resize()
 	loader._load()
 
-func step(direction: int, api: JellyfinClient) -> Dictionary:
+func step(direction: int, api: JellyfinClient, same_page: Callable) -> Dictionary:
 	if not active or sequence.busy: return {}
 	var current := photo_loader
 	display.world.player_overlay.set_photo_navigation(false, false)
 	loading = true
 	display.world.player_loading.show_photo_loading()
-	var result := await sequence.step(direction, api)
+	var result := await sequence.step(direction, api, func(): return active and current == photo_loader and same_page.call())
 	if not active or current != photo_loader: return {}
 	loading = false
 	display.world.player_loading.hide()

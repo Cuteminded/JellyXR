@@ -1,5 +1,7 @@
 extends Node3D
 
+const StopReason = preload("res://scripts/player/playback_controller.gd").StopReason
+
 var auth := preload("res://scripts/core/authentication.gd").new()
 var navigation := preload("res://scripts/core/navigation.gd").new()
 var display := preload("res://scripts/vr/screen_controller.gd").new()
@@ -116,9 +118,10 @@ func _toggle_panel() -> void:
 	keyboard.hide()
 
 func _show_photo(item: Dictionary) -> void:
+	if navigation.closing: return
 	navigation.page_generation += 1
 	var current := navigation.page_generation
-	var generation := await _finish_playback()
+	var generation := await _finish_playback(StopReason.REPLACE)
 	if current != navigation.page_generation or generation != media_generation: return
 	status.text = "Loading photo..."
 	keyboard.hide()
@@ -127,10 +130,11 @@ func _show_photo(item: Dictionary) -> void:
 
 func _step_photo(direction: int) -> void:
 	var current := navigation.page_generation
-	var next := await photos.step(direction, api)
-	if current == navigation.page_generation and not next.is_empty(): await _show_photo(next)
+	var next := await photos.step(direction, api, func(): return current == navigation.page_generation)
+	if not next.is_empty(): await _show_photo(next)
 
 func _start(item: Dictionary, from_start: bool = false) -> void:
+	if navigation.closing: return
 	var requested_source := str(item.get("SelectedMediaSourceId", ""))
 	if not from_start and playback.matches(item):
 		if playback.state == playback.PlaybackState.PAUSED: playback.toggle_pause()
@@ -139,7 +143,7 @@ func _start(item: Dictionary, from_start: bool = false) -> void:
 	if not playback.video.available():
 		status.text = playback.video.unavailable_message()
 		return
-	var generation := await _finish_playback()
+	var generation := await _finish_playback(StopReason.REPLACE)
 	if generation != media_generation: return
 	display.reset_video()
 	status.text = "Preparing playback..."
@@ -161,6 +165,7 @@ func _show_starting_item(item: Dictionary) -> void:
 	player_overlay.set_media(item)
 
 func _play_stream(url: String, source: Dictionary, start_ms: int) -> void:
+	if navigation.closing: return
 	var keep_menu_open := playback.active and panel.visible
 	playback.stream_opened()
 	display.open_stream(source, playback.session, playback.seeking)
@@ -254,18 +259,18 @@ func _update_loading() -> void:
 	else:
 		world.player_loading.hide()
 
-func _stop(show_details: bool = true, completed: bool = false) -> void:
+func _stop(show_details: bool = true) -> void:
 	var was_photo := photos.active
-	var generation := await _finish_playback(completed)
+	var generation := await _finish_playback(StopReason.STOP)
 	if generation != media_generation or not show_details or api.token.is_empty(): return
 	if was_photo: navigation.show_library()
 	else: await _return_to_title(true)
 
-func _finish_playback(completed: bool = false, failure: bool = false) -> int:
+func _finish_playback(reason: StopReason) -> int:
 	media_generation += 1
 	var generation := media_generation
 	_reset_playback()
-	await playback.stop(completed, failure)
+	await playback.stop(reason)
 	return generation
 
 func _reset_playback() -> void:
@@ -280,7 +285,7 @@ func _reset_playback() -> void:
 func _ended() -> void:
 	if not playback.active: return
 	var previous := playback.session.item.duplicate(true)
-	var generation := await _finish_playback(true)
+	var generation := await _finish_playback(StopReason.COMPLETED)
 	if generation != media_generation: return
 	if autoplay.is_episode(previous):
 		var next := await autoplay.next_episode(previous, api)
@@ -295,20 +300,22 @@ func _autoplay_library(message: String) -> void:
 	if not message.is_empty(): status.text = message
 
 func _error(message: String) -> void:
-	_finish_playback(false, true)
+	_finish_playback(StopReason.FAILURE)
 	status.text = message
 	if get_viewport().use_xr: panel.show()
 
 func _exit_app() -> void:
-	if shell.exit_button.disabled: return
-	shell.exit_button.disabled = true
+	if not navigation.begin_shutdown(): return
+	status.text = "Closing..."
 	await _stop(false)
 	get_tree().quit()
 
 func _sign_out() -> void:
-	navigation.reset_libraries()
+	if not navigation.begin_shutdown(): return
+	status.text = "Signing out..."
 	await _stop(false)
 	await auth.sign_out()
+	navigation.closing = false
 
 func _process(delta: float) -> void:
 	display.update_follow()

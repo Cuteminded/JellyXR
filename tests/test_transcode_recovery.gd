@@ -8,7 +8,7 @@ class FixtureApi extends JellyfinClient:
 		if path == "/Sessions/Playing/Stopped":
 			progress_during_stop.call()
 			await get_tree().process_frame
-		return {"ok": true, "data": {"PlaySessionId": "recovered", "MediaSources": [{"Id": "source", "TranscodingUrl": "/video/master.m3u8"}]}}
+		return {"ok": true, "data": {"PlaySessionId": "recovered", "MediaSources": [{"Id": "source", "SupportsDirectStream": true, "TranscodingUrl": "/video/master.m3u8"}]}}
 
 class FixtureVideo extends VideoBackend:
 	var position := 0
@@ -20,7 +20,9 @@ class FixtureVideo extends VideoBackend:
 		return DecodeSupport.UNSUPPORTED if decode_rejected else DecodeSupport.UNKNOWN
 	func stop() -> void:
 		position = 0
+		paused = false
 		decode_rejected = false
+	func toggle_pause() -> void: paused = not paused
 	func open(_url: String, _authorization: String, start_ms: int) -> void:
 		opened_at = start_ms
 		position = 0
@@ -50,6 +52,7 @@ func run_checks() -> void:
 	app.api = api
 	app.playback.video = video
 	app.playback.session.api = api
+	app.playback.session.video_backend = video
 	for sample in [[true, 123456, 300000000, 1234560000], [false, 0, 900000000, 900000000]]:
 		api.reports.clear()
 		app.playback.session.item = {"Id": "movie", "UserData": {"PlaybackPositionTicks": 300000000}}
@@ -77,8 +80,32 @@ func run_checks() -> void:
 		check(app.playback.session.position_ticks == sample[3], "Loading the replacement stream does not overwrite its resume position")
 		if sample[0]:
 			check(api.reports[0].body.PositionTicks == sample[3], "The stopped report records the position before the decoder resets")
+	await check_rejected_replacement(app, api, video)
 	app.playback.state = app.playback.PlaybackState.IDLE
 	app.queue_free()
 	await process_frame
 	print("Transcode recovery checks: ", "PASS" if failures == 0 else str(failures) + " failures")
 	quit(1 if failures else 0)
+
+func check_rejected_replacement(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
+	api.reports.clear()
+	api.progress_during_stop = func():
+		video.decode_rejected = true
+		app._process(0.25)
+		check(app.playback.seeking, "The closed decoder cannot trigger a fallback during cleanup")
+		video.decode_rejected = false
+	app.playback.session.method = "DirectPlay"
+	app.playback.session.fallback_attempted = false
+	app.playback.session.started = true
+	app.playback.state = app.playback.PlaybackState.PAUSED
+	video.paused = true
+	video.position = 42000
+	await app.playback.select_audio(2)
+	check(app.playback.seeking and app.playback.session.method == "DirectStream", "The replacement decoder is waiting for its first frame")
+	video.decode_rejected = true
+	app._process(0.25)
+	app._process(0.25)
+	check(app.playback.state == app.playback.PlaybackState.RECOVERING and app.playback.session.method == "Transcode", "Hardware rejection before the first frame triggers recovery")
+	check(api.reports.size() == 3 and video.opened_at == 42000, "Only one fallback request is made at the paused position")
+	app.playback.video_prepared()
+	check(video.paused and app.playback.state == app.playback.PlaybackState.PAUSED, "Recovery preserves the paused state")

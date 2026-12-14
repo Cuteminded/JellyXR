@@ -56,7 +56,7 @@ func run_checks() -> void:
 	await app.playback.seek_to(90000)
 	assert(session.stopped_at == 6300000000, "Stop reporting includes the transcode offset")
 	assert(session.opened_at == 900000000, "Transcode seeking requests the absolute movie time, including before the old stream start")
-	assert(app.playback.seek_paused and app.playback.seeking, "Paused state survives the stream restart")
+	assert(app.playback.pause_on_ready and app.playback.seeking, "Paused state survives the stream restart")
 	assert(app.playback.duration_ms() == 7200000, "Total duration comes from the movie rather than a shortened stream")
 	app.playback.state = app.playback.PlaybackState.IDLE
 	print("Playback seek checks: PASS")

@@ -4,6 +4,7 @@ extends Node
 signal failed(message: String)
 signal prepared
 signal ended
+signal pause_requested
 signal size_changed(width: int, height: int)
 signal volume_changed(level: float, muted: bool)
 

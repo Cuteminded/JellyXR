@@ -7,13 +7,14 @@ signal status_changed(message: String)
 signal prepared(restarted: bool)
 signal failed(message: String)
 
-enum PlaybackState { IDLE, PREPARING, PLAYING, PAUSED, SEEKING, RECOVERING, STOPPING, FAILED }
+enum PlaybackState { IDLE, PREPARING, PLAYING, PAUSED, RESTARTING, SEEKING, RECOVERING, STOPPING, FAILED }
+enum StopReason { STOP, REPLACE, COMPLETED, FAILURE }
 
 var session := PlaybackSession.new()
 var reporting := preload("res://scripts/player/playback_reporting.gd").new()
 var video: VideoBackend = AndroidVideo.new() if OS.get_name() == "Android" else PcVideo.new()
 var decoder_size := Vector2i.ZERO
-var seek_paused := false
+var pause_on_ready := false
 var quality_pending := false
 var timeline_elapsed := 0.0
 var media_segments := MediaSegments.new()
@@ -21,11 +22,11 @@ var subtitles := SubtitleTrack.new()
 var operation := 0
 var state := PlaybackState.IDLE
 var active: bool:
-	get: return state in [PlaybackState.PREPARING, PlaybackState.PLAYING, PlaybackState.PAUSED, PlaybackState.SEEKING, PlaybackState.RECOVERING]
+	get: return ready or seeking or state in [PlaybackState.PREPARING, PlaybackState.RECOVERING]
 var ready: bool:
 	get: return state in [PlaybackState.PLAYING, PlaybackState.PAUSED]
 var seeking: bool:
-	get: return state == PlaybackState.SEEKING
+	get: return state in [PlaybackState.RESTARTING, PlaybackState.SEEKING]
 
 func setup(parent: Node, api: JellyfinClient, settings: JellyXRSettings) -> void:
 	session.api = api
@@ -38,6 +39,7 @@ func setup(parent: Node, api: JellyfinClient, settings: JellyXRSettings) -> void
 	session.reporting_failed.connect(status_changed.emit)
 	video.failed.connect(video_failed)
 	video.prepared.connect(video_prepared)
+	video.pause_requested.connect(_request_pause)
 
 func configure_overlay(overlay: PlayerOverlay) -> void:
 	tracks_changed.connect(overlay.quick_access.refresh_tracks)
@@ -76,21 +78,26 @@ func start(item: Dictionary, api: JellyfinClient, from_start: bool) -> void:
 	await session.open(item)
 
 func stream_opened() -> void:
-	if not seeking and state != PlaybackState.RECOVERING: state = PlaybackState.PREPARING
+	if seeking: state = PlaybackState.SEEKING
+	elif state != PlaybackState.RECOVERING: state = PlaybackState.PREPARING
 	decoder_size = Vector2i.ZERO
 	reporting.stream_opened(session)
 
 func video_prepared() -> void:
 	if state not in [PlaybackState.PREPARING, PlaybackState.SEEKING, PlaybackState.RECOVERING]: return
 	var restarted := seeking
-	if (restarted or state == PlaybackState.RECOVERING) and seek_paused and not video.paused: video.toggle_pause()
-	seek_paused = false
+	if pause_on_ready and not video.paused: video.toggle_pause()
+	pause_on_ready = false
 	_sync_pause()
 	reporting.prepared(session, video)
 	prepared.emit(restarted)
 	if quality_pending: _apply_playback_settings.call_deferred()
 	tracks_changed.emit()
 	timeline_changed.emit()
+
+func _request_pause() -> void:
+	if state == PlaybackState.PLAYING: toggle_pause()
+	elif active and not ready: pause_on_ready = true
 
 func toggle_pause() -> void:
 	if not ready: return
@@ -102,31 +109,32 @@ func toggle_pause() -> void:
 func _sync_pause() -> void:
 	state = PlaybackState.PAUSED if video.paused else PlaybackState.PLAYING
 
-func stop(completed: bool, failure: bool) -> void:
+func stop(reason: StopReason = StopReason.STOP) -> void:
 	operation += 1
 	var current := operation
 	var was_active := active
 	var was_ready := ready
-	var completed_ms := duration_ms() if completed else 0
+	var completed_ms := duration_ms() if reason == StopReason.COMPLETED else 0
 	state = PlaybackState.STOPPING
 	session.cancel_pending()
-	seek_paused = false
+	pause_on_ready = false
 	quality_pending = false
 	timeline_elapsed = 0.0
 	subtitles.clear()
 	subtitles.delay_ms = 0
 	media_segments.clear()
 	if was_active: await reporting.stop(session, video, was_ready, completed_ms)
-	if current == operation: state = PlaybackState.FAILED if failure else PlaybackState.IDLE
+	if reason != StopReason.REPLACE: await session.wait_for_cleanup()
+	if current == operation: state = PlaybackState.FAILED if reason == StopReason.FAILURE else PlaybackState.IDLE
 
 func video_failed(message: String) -> void:
-	if not active: return
+	if not active or state == PlaybackState.RESTARTING: return
 	if not video.available():
 		failed.emit(message)
 		return
 	status_changed.emit(message)
 	var was_ready := ready
-	if was_ready: seek_paused = video.paused
+	if was_ready: pause_on_ready = video.paused
 	state = PlaybackState.RECOVERING
 	timeline_changed.emit()
 	reporting.close_decoder(session, video, was_ready)
@@ -137,7 +145,7 @@ func update(delta: float) -> void:
 	timeline_elapsed += delta
 	if timeline_elapsed >= 0.25:
 		timeline_elapsed = 0.0
-		if state != PlaybackState.RECOVERING and not seeking and session.active_playback_mode == "auto" and session.method != "Transcode" \
+		if state not in [PlaybackState.RECOVERING, PlaybackState.RESTARTING] and session.active_playback_mode == "auto" and session.method != "Transcode" \
 				and video.active_decode_support() == VideoBackend.DecodeSupport.UNSUPPORTED:
 			video_failed("Switching to a hardware-decodable stream.")
 			return
@@ -230,8 +238,8 @@ func select_quality(playback_mode: String, resolution: int, max_fps: int) -> voi
 	await _restart_stream(keep_transcoding)
 
 func _restart_stream(force_transcode: bool = false, target_ms: int = -1) -> void:
-	seek_paused = video.paused
-	state = PlaybackState.SEEKING
+	pause_on_ready = video.paused
+	state = PlaybackState.RESTARTING
 	var current := operation
 	tracks_changed.emit()
 	timeline_changed.emit()

@@ -1,13 +1,21 @@
 extends SceneTree
 
+class FixtureStore extends SessionStore:
+	func clear_session() -> Error: return OK
+
 class FixtureApi extends JellyfinClient:
 	signal release_stop
+	signal release_cleanup
+	signal release_logout
+	var hold_cleanup := false
 	var reports: Array[Dictionary] = []
 	var hold_stop := false
 
 	func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, body: Dictionary = {}) -> Dictionary:
 		reports.append({"path": path, "method": method, "body": body.duplicate(true)})
 		if hold_stop and path == "/Sessions/Playing/Stopped": await release_stop
+		if hold_cleanup and method == HTTPClient.METHOD_DELETE: await release_cleanup
+		if path == "/Sessions/Logout": await release_logout
 		await get_tree().process_frame
 		if path.ends_with("/PlaybackInfo"):
 			return {"ok": true, "data": {"PlaySessionId": "replacement", "MediaSources": [{"Id": "new-source", "SupportsDirectPlay": true}]}}
@@ -48,9 +56,12 @@ func run_checks() -> void:
 	app.playback.session.video_backend = video
 	video.prepared.connect(app.playback.video_prepared)
 	await check_stop_positions(app, api, video)
+	await check_concurrent_stops(app, api)
+	await check_interrupted_restarts(app, api)
 	await check_progress(app, api, video)
 	await check_overlapping_stop(app, api)
 	await check_error_cleanup(app, api, video)
+	await check_sign_out(app, api)
 	app.queue_free()
 	await process_frame
 	print("Stop progress checks: ", "PASS" if failures == 0 else str(failures) + " failures")
@@ -84,6 +95,47 @@ func check_stop_positions(app: Node, api: FixtureApi, video: FixtureVideo) -> vo
 		check(report.body.PositionTicks == expected_ticks, "%s reports the current position before the decoder resets" % mode)
 		check(report.body.ItemId == "movie" and report.body.MediaSourceId == "source" and report.body.PlaySessionId == "session", "Stop identifies the playing item and session")
 		check(api.reports.size() == (1 if mode == "DirectPlay" else 2), "Stop reports once and cleans up transcoding when needed")
+
+func record_stop(app: Node, finished: Array) -> void:
+	await app._stop(false)
+	finished.append(true)
+
+func check_concurrent_stops(app: Node, api: FixtureApi) -> void:
+	api.reports.clear()
+	api.hold_stop = true
+	api.hold_cleanup = true
+	app.playback.state = app.playback.PlaybackState.PLAYING
+	app.playback.session.started = true
+	var finished := []
+	record_stop(app, finished)
+	record_stop(app, finished)
+	check(finished.is_empty() and api.reports.size() == 1, "Both callers wait for a single stop report")
+	api.release_stop.emit()
+	await process_frame
+	check(finished.is_empty() and api.reports.size() == 2, "Both callers also wait for encoding cleanup")
+	api.release_cleanup.emit()
+	await process_frame
+	check(finished.size() == 2 and app.playback.state == app.playback.PlaybackState.IDLE, "Both stops finish after cleanup")
+	api.hold_stop = false
+	api.hold_cleanup = false
+
+func check_interrupted_restarts(app: Node, api: FixtureApi) -> void:
+	api.hold_cleanup = true
+	for recovery in [false, true]:
+		api.reports.clear()
+		app.playback.state = app.playback.PlaybackState.PLAYING
+		app.playback.session.method = "DirectStream"
+		app.playback.session.started = true
+		if recovery: app.playback.video_failed("Decoder rejected stream")
+		else: app.playback.select_audio(2)
+		await process_frame
+		var finished := []
+		record_stop(app, finished)
+		check(finished.is_empty() and api.reports.size() == 2, "Stop waits for the interrupted stream's encoding cleanup")
+		api.release_cleanup.emit()
+		await process_frame
+		check(finished.size() == 1 and api.reports.size() == 2, "The cancelled restart cannot reopen playback after cleanup")
+	api.hold_cleanup = false
 
 func check_progress(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
 	api.reports.clear()
@@ -137,3 +189,31 @@ func check_error_cleanup(app: Node, api: FixtureApi, video: FixtureVideo) -> voi
 	check(not app.playback.active and not app.playback.ready and not app.screen.visible, "A late prepared signal cannot revive failed playback")
 	check(not app.playback.quality_pending and app.playback.subtitles.delay_ms == 0, "Failure clears queued quality and subtitle timing")
 	check(api.reports.size() == 1 and api.reports[0].body.PositionTicks == 23450000, "Failure reports the final position once")
+
+func check_sign_out(app: Node, api: FixtureApi) -> void:
+	app.auth.session_store = FixtureStore.new()
+	api.token = "fixture"
+	api.user_id = "viewer"
+	app.shell.set_signed_in(true)
+	await app._start({"Id": "last"})
+	await process_frame
+	api.reports.clear()
+	api.hold_stop = true
+	app._stop(false)
+	app._sign_out()
+	app._sign_out()
+	check(not app.shell.signed_in and not app.shell.rail.visible, "Sign-out immediately disables authenticated controls")
+	app.navigation.open_library("movies", "Movies")
+	app.navigation.load_libraries()
+	app.navigation.details({"Id": "other"})
+	app._start({"Id": "other"})
+	check(api.reports.size() == 1 and not app.shell.signed_in, "Navigation and playback are blocked while stopping")
+	api.release_stop.emit()
+	for frame in range(4): await process_frame
+	check(api.reports.size() == 2 and api.reports.back().path == "/Sessions/Logout", "Only one logout follows the stopped report")
+	app._start({"Id": "late"})
+	app.navigation.show_library()
+	check(api.reports.size() == 2 and not app.playback.active, "Logout keeps playback and browsing blocked until completion")
+	api.release_logout.emit()
+	for frame in range(4): await process_frame
+	check(api.token.is_empty() and not app.shell.signed_in and not app.navigation.libraries_loaded, "Logout leaves a clean login page")

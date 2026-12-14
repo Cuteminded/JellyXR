@@ -19,6 +19,7 @@ var keyboard: VRKeyboard
 var page: VBoxContainer
 var status: Label
 var libraries_loaded := false
+var closing := false
 var library_generation := 0
 var library_results: Dictionary = {}
 var library_folder_path: Array = []
@@ -45,11 +46,17 @@ func reset_history() -> void:
 	library_navigation_states.clear()
 	library_folder_path.clear()
 
-func reset_libraries() -> void:
+func begin_shutdown() -> bool:
+	if closing: return false
+	closing = true
+	shell.set_signed_in(false)
+	clear_page()
+	reset_history()
 	library_generation += 1
 	libraries_loaded = false
 	set_library_results({})
 	shell.selected_id = ""
+	return true
 
 func clear_page(keep_browsing_return: bool = false) -> void:
 	shell.set_content_loading(false)
@@ -73,6 +80,7 @@ func show_library() -> void:
 	open_library(shell.selected_id, title, library_folder_path.duplicate(true), library_navigation_states)
 
 func open_library(id: String, title: String, folder_path: Array = [], navigation_states: Dictionary = {}) -> void:
+	if closing: return
 	if id == UiShell.DOWNLOADS_ID:
 		_show_downloads()
 		return
@@ -122,6 +130,7 @@ func _show_downloads() -> void:
 	page.add_child(DownloadsView.new())
 
 func load_libraries() -> void:
+	if closing: return
 	libraries_loaded = true
 	library_generation += 1
 	var generation := library_generation
@@ -145,6 +154,7 @@ func set_library_results(result: Dictionary) -> void:
 		if child is SettingsView: child.set_library_results(result)
 
 func details(item: Dictionary, season: Dictionary = {}) -> void:
+	if closing: return
 	var person_page: LibraryView
 	for child in page.get_children():
 		if child is PersonView:
@@ -231,6 +241,7 @@ func clear_credit_history() -> void:
 	credit_history.clear()
 
 func choose_media_version(item: Dictionary) -> void:
+	if closing: return
 	var sources: Array = item.get("MediaSources", []) if item.get("MediaSources") else []
 	clear_page()
 	shell.heading.text = "Playback"
@@ -262,6 +273,7 @@ func choose_media_version(item: Dictionary) -> void:
 	status.text = "Select the version to play."
 
 func return_to_title(item: Dictionary, refresh: bool = false) -> void:
+	if closing: return
 	shell.set_content_loading(false)
 	if refresh: panel.show()
 	if is_instance_valid(browsing_return_page): restore_browsing_page()

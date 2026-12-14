@@ -31,7 +31,7 @@ class FixtureApp extends "res://scripts/main.gd":
 	func _show_library() -> void:
 		navigation.clear_page()
 		library_shown = true
-	func _stop(_show_menu: bool = true, _report: bool = true) -> void: pass
+	func _stop(_show_menu: bool = true) -> void: pass
 
 var failures := 0
 

@@ -8,6 +8,9 @@ var frame_visible := false
 var volume_poll_elapsed := 0.0
 var unmuted_volume := 1.0
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED: pause_requested.emit()
+
 func _ready() -> void:
 	if not Engine.has_singleton("JellyXRVideo"): return
 	bridge = Engine.get_singleton("JellyXRVideo")

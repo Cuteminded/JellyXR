@@ -32,11 +32,14 @@ func capture(library: LibraryView, selected: Dictionary) -> void:
 func can_next() -> bool:
 	return index + 1 < items.size() or has_more
 
-func step(direction: int, api: JellyfinClient) -> Dictionary:
+func step(direction: int, api: JellyfinClient, is_current: Callable = Callable()) -> Dictionary:
 	if busy or index + direction < 0: return {}
 	busy = true
 	while direction > 0 and index + 1 >= items.size() and has_more:
 		var result := await _fetch_page(api)
+		if not is_current.is_null() and not is_current.call():
+			busy = false
+			return {}
 		if not result.ok:
 			busy = false
 			return {"error": result.error}

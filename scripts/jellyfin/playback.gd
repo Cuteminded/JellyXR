@@ -4,6 +4,7 @@ extends Node
 signal failed(message: String)
 signal stream_ready(url: String, source: Dictionary, start_ms: int)
 signal reporting_failed(message: String)
+signal cleanup_finished
 
 const PC_VIDEO_CODECS := "h264,hevc,av1,vp8,vp9,mpeg2video,mpeg4,vc1,wmv3"
 const PC_AUDIO_CODECS := "aac,mp3,opus,vorbis,flac,alac,ac3,eac3,dts,truehd,mp2,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le"
@@ -29,6 +30,7 @@ var audio_index := -1
 var subtitle_index := -1
 var burn_subtitles := false
 var generation := 0
+var _pending_stops := 0
 
 func open(selected: Dictionary, transcode: bool = false, continuing: bool = false) -> void:
 	generation += 1
@@ -300,8 +302,17 @@ func retry_transcode() -> void:
 		return
 	fallback_attempted = true
 	var current := generation
-	await report("Stopped")
+	await finish_reporting()
 	if current == generation: await open(item, true, true)
+
+func finish_reporting() -> void:
+	_pending_stops += 1
+	await report("Stopped")
+	_pending_stops -= 1
+	if _pending_stops == 0: cleanup_finished.emit()
+
+func wait_for_cleanup() -> void:
+	while _pending_stops > 0: await cleanup_finished
 
 func report(event: String, paused: bool = false) -> void:
 	if session_id.is_empty(): return

@@ -37,7 +37,7 @@ func close_decoder(session: PlaybackSession, video: VideoBackend, ready: bool, c
 
 func stop(session: PlaybackSession, video: VideoBackend, ready: bool, completed_ms: int = 0) -> void:
 	close_decoder(session, video, ready, completed_ms)
-	await session.report("Stopped")
+	await session.finish_reporting()
 
 func _capture_position(session: PlaybackSession, video: VideoBackend) -> void:
 	session.position_ticks = offset_ticks + video.position_ms() * TICKS_PER_MS
