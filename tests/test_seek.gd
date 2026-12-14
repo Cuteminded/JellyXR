@@ -42,7 +42,7 @@ func run_checks() -> void:
 	session.position_ticks = 450000000
 	await app._play_stream("https://fixture.invalid/master.m3u8", {}, 45000)
 	assert(video.opened_at == 45000, "HLS resume passes the absolute movie position to the decoder")
-	assert(app.transcode_offset == 0, "HLS progress does not add the resume position twice")
+	assert(app.reporting.offset_ticks == 0, "HLS progress does not add the resume position twice")
 	app.decoder_ready = true
 	video.paused = true
 	await app._seek_to(10000)
@@ -52,7 +52,7 @@ func run_checks() -> void:
 	assert(video.last_seek == 20000 and session.opened_at == -1 and session.stopped_at == -1, "DirectStream HLS seeks in the active decoder")
 	session.method = "Transcode"
 	session.source.erase("TranscodingUrl")
-	app.transcode_offset = 6000000000
+	app.reporting.offset_ticks = 6000000000
 	video.paused = true
 	await app._seek_to(90000)
 	assert(session.stopped_at == 6300000000, "Stop reporting includes the transcode offset")

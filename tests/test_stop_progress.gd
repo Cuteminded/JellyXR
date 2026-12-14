@@ -1,16 +1,24 @@
 extends SceneTree
 
 class FixtureApi extends JellyfinClient:
+	signal release_stop
 	var reports: Array[Dictionary] = []
+	var hold_stop := false
 
 	func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, body: Dictionary = {}) -> Dictionary:
 		reports.append({"path": path, "method": method, "body": body.duplicate(true)})
+		if hold_stop and path == "/Sessions/Playing/Stopped": await release_stop
 		await get_tree().process_frame
+		if path.ends_with("/PlaybackInfo"):
+			return {"ok": true, "data": {"PlaySessionId": "replacement", "MediaSources": [{"Id": "new-source", "SupportsDirectPlay": true}]}}
 		return {"ok": true, "data": {}}
 
 class FixtureVideo extends VideoBackend:
 	var position := 0
 
+	func available() -> bool: return true
+	func open(_url: String, _authorization: String, _start_ms: int) -> void: prepared.emit()
+	func toggle_pause() -> void: paused = not paused
 	func position_ms() -> int: return position
 	func stop() -> void: position = 0
 
@@ -37,6 +45,18 @@ func run_checks() -> void:
 	app.api = api
 	app.video = video
 	app.session.api = api
+	app.session.video_backend = video
+	video.prepared.connect(app._video_prepared)
+	await check_stop_positions(app, api, video)
+	await check_progress(app, api, video)
+	await check_overlapping_stop(app, api)
+	await check_error_cleanup(app, api, video)
+	app.queue_free()
+	await process_frame
+	print("Stop progress checks: ", "PASS" if failures == 0 else str(failures) + " failures")
+	quit(1 if failures else 0)
+
+func check_stop_positions(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
 	app.session.item = {"Id": "movie", "RunTimeTicks": 72000000000}
 	app.session.source = {"Id": "source"}
 	app.session.session_id = "session"
@@ -45,11 +65,11 @@ func run_checks() -> void:
 		app.session.method = "DirectPlay" if mode == "DirectPlay" else "Transcode"
 		app.session.source["TranscodingSubProtocol"] = "hls" if mode == "HLS" else ""
 		app.session.started = true
-		app.session.position_ticks = 100000000
-		app.transcode_offset = 6000000000 if mode == "Transcode" else 0
+		app.session.position_ticks = 6000000000 if mode == "Transcode" else 100000000
+		app.reporting.stream_opened(app.session)
 		video.position = 123456
 		video.paused = mode == "HLS"
-		var expected_ticks: int = app.transcode_offset + video.position * 10000
+		var expected_ticks: int = (6000000000 if mode == "Transcode" else 0) + video.position * 10000
 		app.playing = true
 		app.decoder_ready = true
 		app.player_overlay.stop_button.pressed.emit()
@@ -63,7 +83,51 @@ func run_checks() -> void:
 		check(report.body.PositionTicks == expected_ticks, "%s reports the current position before the decoder resets" % mode)
 		check(report.body.ItemId == "movie" and report.body.MediaSourceId == "source" and report.body.PlaySessionId == "session", "Stop identifies the playing item and session")
 		check(api.reports.size() == (1 if mode == "DirectPlay" else 2), "Stop reports once and cleans up transcoding when needed")
-	app.queue_free()
+
+func check_progress(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
+	api.reports.clear()
+	app.session.method = "Transcode"
+	app.session.position_ticks = 600000123
+	app.reporting.stream_opened(app.session)
+	app.playing = true
+	app._process(10.0)
+	check(api.reports.is_empty(), "Preparation does not report progress")
+	video.prepared.emit()
+	app._process(9.0)
+	check(api.reports.size() == 1 and api.reports[0].path == "/Sessions/Playing", "The progress interval starts with playback")
+	video.position = 10000
+	app._process(1.0)
+	check(api.reports.size() == 2 and api.reports.back().body.PositionTicks == 700000123, "Periodic progress includes the exact stream offset")
+	video.position = 12500
+	app._player_action("pause")
+	check(api.reports.back().body.IsPaused and api.reports.back().body.PositionTicks == 725000123, "Pause reports the live decoder position")
+	await app._start(app.session.item)
+	check(not api.reports.back().body.IsPaused, "Resuming the current item reports playback immediately")
 	await process_frame
-	print("Stop progress checks: ", "PASS" if failures == 0 else str(failures) + " failures")
-	quit(1 if failures else 0)
+
+func check_overlapping_stop(app: Node, api: FixtureApi) -> void:
+	api.reports.clear()
+	api.hold_stop = true
+	app._start({"Id": "superseded"})
+	app.session.report("Stopped")
+	app.session.report("Progress")
+	check(api.reports.size() == 1 and not app.session.started, "Pending stop prevents duplicate stops and progress")
+	await app._start({"Id": "latest"})
+	api.release_stop.emit()
+	api.hold_stop = false
+	for frame in range(6): await process_frame
+	check(app.session.item.Id == "latest" and app.session.started and app.decoder_ready, "A delayed stop cannot replace or close a newer stream")
+	var cleanup := api.reports.filter(func(request: Dictionary): return request.method == HTTPClient.METHOD_DELETE)
+	check(cleanup.size() == 1 and "PlaySessionId=session" in cleanup[0].path, "Cleanup targets the old transcode even after direct playback starts")
+
+func check_error_cleanup(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
+	api.reports.clear()
+	app.subtitles.delay_ms = 250
+	app.playback_quality_pending = true
+	video.position = 2345
+	app._error("Fixture failure")
+	video.prepared.emit()
+	await process_frame
+	check(not app.playing and not app.decoder_ready and not app.screen.visible, "A late prepared signal cannot revive failed playback")
+	check(not app.playback_quality_pending and app.subtitles.delay_ms == 0, "Failure clears queued quality and subtitle timing")
+	check(api.reports.size() == 1 and api.reports[0].body.PositionTicks == 23450000, "Failure reports the final position once")

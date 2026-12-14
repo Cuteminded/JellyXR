@@ -307,19 +307,34 @@ func report(event: String, paused: bool = false) -> void:
 	if session_id.is_empty(): return
 	if event == "Playing": started = true
 	if not started: return
-	var path := "/Sessions/Playing" + ("/" + event if event != "Playing" else "")
-	var body := {"ItemId": item.Id, "MediaSourceId": source.Id, "PlaySessionId": session_id, "PositionTicks": position_ticks, "IsPaused": paused, "CanSeek": true, "PlayMethod": method, "SubtitleStreamIndex": subtitle_index}
-	var selected_audio := selected_audio_index()
-	if selected_audio >= 0: body["AudioStreamIndex"] = selected_audio
-	var result := await api.request(path, HTTPClient.METHOD_POST, body)
-	if not result.ok:
-		var message := "Jellyfin playback report (%s) failed: %s" % [event, result.get("error", "Unknown error.")]
-		push_warning(message)
-		reporting_failed.emit(message)
+	var current := generation
+	var client := api
+	var server := client.server
+	var user := client.user_id
+	var cleanup_path := ""
 	if event == "Stopped":
 		started = false
 		if method != "DirectPlay":
-			await api.request("/Videos/ActiveEncodings" + api.query({"DeviceId": api.device_id, "PlaySessionId": session_id}), HTTPClient.METHOD_DELETE)
+			cleanup_path = "/Videos/ActiveEncodings" + client.query({"DeviceId": client.device_id, "PlaySessionId": session_id})
+	var path := "/Sessions/Playing" + ("/" + event if event != "Playing" else "")
+	var body := _report_body(paused)
+	var result := await client.request(path, HTTPClient.METHOD_POST, body)
+	if not result.ok:
+		var message := "Jellyfin playback report (%s) failed: %s" % [event, result.get("error", "Unknown error.")]
+		push_warning(message)
+		if current == generation and session_id == body.PlaySessionId: reporting_failed.emit(message)
+	if not cleanup_path.is_empty() and client.server == server and client.user_id == user:
+		await client.request(cleanup_path, HTTPClient.METHOD_DELETE)
+
+func _report_body(paused: bool) -> Dictionary:
+	var body := {
+		"ItemId": item.Id, "MediaSourceId": source.Id, "PlaySessionId": session_id,
+		"PositionTicks": position_ticks, "IsPaused": paused, "CanSeek": true,
+		"PlayMethod": method, "SubtitleStreamIndex": subtitle_index
+	}
+	var selected_audio := selected_audio_index()
+	if selected_audio >= 0: body["AudioStreamIndex"] = selected_audio
+	return body
 
 func cancel_pending() -> void:
 	generation += 1

@@ -114,10 +114,10 @@ func run_checks() -> void:
 	app.session.source = {"TranscodingUrl": "/master.m3u8"}
 	app._skip_segment()
 	assert(video.last_seek == 40000, "HLS uses the same absolute seek")
-	app.transcode_offset = 400000000
+	app.reporting.offset_ticks = 400000000
 	app._update_timeline()
 	assert(not app.world.player_skip_popup.available, "Progressive transcode uses absolute position")
-	app.transcode_offset = 0
+	app.reporting.offset_ticks = 0
 	app.decoder_ready = false
 	app._update_timeline()
 	assert(not app.world.player_skip_popup.available, "Loading hides skip actions")

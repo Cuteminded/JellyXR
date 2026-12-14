@@ -82,7 +82,7 @@ func run_checks() -> void:
 	await app._select_quality("original", 720, 24)
 	check(api.bodies.size() == count, "Picture subtitles cannot bypass the Original mode restriction")
 	app.session.burn_subtitles = false
-	app.transcode_offset = 100000000
+	app.reporting.offset_ticks = 100000000
 	video.position = 32000
 	api.wait_for_frame = true
 	app._select_quality("transcoded", 1080, 30)

@@ -193,6 +193,7 @@ func check_app_switching() -> void:
 	app.api = api
 	app.session.api = api
 	app.playing = true
+	app.decoder_ready = true
 	app.session.item = {"Id": "item"}
 	app.session.source = {"Id": "source"}
 	app.session.media_source_id = "source"

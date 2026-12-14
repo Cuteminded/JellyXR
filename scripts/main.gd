@@ -8,6 +8,7 @@ var settings := JellyXRSettings.new()
 var session_store := SessionStore.new()
 var api := JellyfinClient.new()
 var session := PlaybackSession.new()
+var reporting := preload("res://scripts/player/playback_reporting.gd").new()
 var video: VideoBackend = AndroidVideo.new() if OS.get_name() == "Android" else PcVideo.new()
 var camera: Camera3D
 var recentered_view := Transform3D.IDENTITY
@@ -39,8 +40,6 @@ var projection_overridden := false
 var video_size := Vector2i(1920, 1080)
 var decoder_size := Vector2i.ZERO
 var playing := false
-var elapsed := 0.0
-var transcode_offset := 0
 var quick_generation := 0
 var countdown_generation := 0
 var autoplay_pending := false
@@ -495,8 +494,8 @@ func _clear_credit_history() -> void:
 func _show_photo(item: Dictionary) -> void:
 	page_generation += 1
 	var current := page_generation
-	await _stop(false)
-	if current != page_generation: return
+	var generation := await _finish_playback()
+	if current != page_generation or generation != countdown_generation: return
 	photo_active = true
 	photo_item = item
 	video_material = material
@@ -589,20 +588,20 @@ func _start(item: Dictionary, from_start: bool = false) -> void:
 	if not from_start and playing and str(session.item.get("Id", "")) == str(item.get("Id", "")) and (requested_source.is_empty() or requested_source == session.media_source_id):
 		if video.paused:
 			video.toggle_pause()
-			session.report("Progress", false)
+			if decoder_ready: reporting.progress(session, video)
 		_show_playback()
 		return
 	if not video.available():
 		status.text = video.unavailable_message()
 		return
-	await _stop(false)
+	var generation := await _finish_playback()
+	if generation != countdown_generation: return
 	projection_overridden = false
 	stereo_overridden = false
 	projection_mode = VideoProjection.Mode.SCREEN
 	world.set_panoramic(false)
 	_resize_screen()
 	status.text = "Preparing playback..."
-	var generation := countdown_generation
 	var selected := item
 	if not item.has("MoviePartItems") and (MovieParts.is_multipart(item) or (item.get("Type", "") in ["Movie", "Video"] and not requested_source.is_empty())):
 		var result := await api.movie_parts(item)
@@ -664,7 +663,7 @@ func _play_stream(url: String, source: Dictionary, start_ms: int) -> void:
 	for stream in source.get("MediaStreams", []):
 		if stream.get("Type", "") == "Video":
 			video_size = Vector2i(int(stream.get("Width", 1920)), int(stream.get("Height", 1080)))
-	transcode_offset = session.position_ticks if session.method != "DirectPlay" and not session.is_hls() else 0
+	reporting.stream_opened(session)
 	if not seeking: _resize_screen()
 	screen.show()
 	playing = true
@@ -688,9 +687,10 @@ func _apply_video_presentation(source: Dictionary) -> void:
 		world.set_panoramic(projection_mode != VideoProjection.Mode.SCREEN, VideoProjection.horizontal_angle(projection_mode))
 
 func _video_prepared() -> void:
+	if not playing: return
 	decoder_ready = true
 	if seeking and seek_paused: video.toggle_pause()
-	session.report("Playing", video.paused)
+	reporting.prepared(session, video)
 	status.text = "Playing. Press A for controls or B for the library."
 	if get_viewport().use_xr and not seeking and not panel.visible:
 		player_overlay.hide()
@@ -720,7 +720,7 @@ func _player_action(action: String) -> void:
 		"next_photo": _step_photo(1)
 		"pause":
 			video.toggle_pause()
-			session.report("Progress", video.paused)
+			if decoder_ready: reporting.progress(session, video)
 			_update_timeline()
 		"back": _skip(-10000)
 		"forward": _skip(10000)
@@ -913,31 +913,31 @@ func _toggle_menu() -> void:
 	else: panel.visible = not panel.visible
 
 func _skip(amount: int) -> void:
-	_seek_to(int(transcode_offset / 10000) + video.position_ms() + amount)
+	_seek_to(reporting.position_ms(video) + amount)
 
 func _duration_ms() -> int:
 	var ticks := int(session.source.get("RunTimeTicks", 0))
 	if ticks <= 0: ticks = int(session.item.get("RunTimeTicks", 0))
 	if ticks > 0: return int(ticks / 10000)
 	var duration := video.duration_ms()
-	return duration + int(transcode_offset / 10000) if duration > 0 else 0
+	return duration + reporting.offset_ms() if duration > 0 else 0
 
 func _update_timeline() -> void:
 	if autoplay_pending or photo_active: return
-	var position_ms := int(transcode_offset / 10000) + video.position_ms()
+	var position_ms := reporting.position_ms(video)
 	var duration_ms := _duration_ms()
 	var ready := decoder_ready and not seeking
 	player_overlay.hardware_decoding_notice.visible = ready \
 		and video.active_decode_support() == VideoBackend.DecodeSupport.UNSUPPORTED
 	var buffered := video.buffered_position_ms() if decoder_ready and not seeking else -1
 	player_overlay.update_time(position_ms, duration_ms, ready, video.paused)
-	player_overlay.timeline.update_buffer(buffered + int(transcode_offset / 10000) if buffered >= 0 else -1, duration_ms, ready)
+	player_overlay.timeline.update_buffer(buffered + reporting.offset_ms() if buffered >= 0 else -1, duration_ms, ready)
 	world.player_skip_popup.update_segment(_active_segment())
 	_update_loading()
 
 func _active_segment() -> Dictionary:
 	if not playing or not decoder_ready or seeking: return {}
-	return media_segments.active(int(transcode_offset / 10000) + video.position_ms(), _duration_ms())
+	return media_segments.active(reporting.position_ms(video), _duration_ms())
 
 func _skip_segment() -> void:
 	var segment := _active_segment()
@@ -960,53 +960,48 @@ func _seek_to(milliseconds: int) -> void:
 	if session.method == "DirectPlay" or session.is_hls():
 		video.seek(target)
 		return
-	seeking = true
-	seek_paused = video.paused
-	decoder_ready = false
-	var generation := countdown_generation
-	_update_timeline()
-	session.position_ticks = transcode_offset + video.position_ms() * 10000
-	video.stop()
-	status.text = "Seeking..."
-	await session.report("Stopped")
-	if generation != countdown_generation: return
-	session.position_ticks = target * 10000
-	await session.open(session.item, session.method == "Transcode", true)
+	await _restart_stream(session.method == "Transcode", target)
 
 func _stop(show_details: bool = true, completed: bool = false) -> void:
-	playback_quality_pending = false
 	var was_photo := photo_active
+	var generation := await _finish_playback(completed)
+	if generation != countdown_generation or not show_details or api.token.is_empty(): return
+	if was_photo: _show_library()
+	else: await _return_to_title(true)
+
+func _finish_playback(completed: bool = false) -> int:
+	var was_playing := playing
+	var was_ready := decoder_ready
+	var completed_ms := _duration_ms() if completed else 0
+	countdown_generation += 1
+	var generation := countdown_generation
 	session.cancel_pending()
+	_reset_playback()
+	if was_playing: await reporting.stop(session, video, was_ready, completed_ms)
+	return generation
+
+func _reset_playback() -> void:
+	playing = false
+	decoder_ready = false
+	seeking = false
+	seek_paused = false
+	playback_quality_pending = false
+	timeline_elapsed = 0.0
 	subtitles.clear()
 	subtitles.delay_ms = 0
 	subtitle_overlay.text = ""
 	_close_photo()
 	media_segments.clear()
 	world.player_skip_popup.update_segment({})
-	countdown_generation += 1
-	var generation := countdown_generation
 	_cancel_countdown()
 	world.player_loading.hide()
 	player_overlay.hide()
-	seeking = false
-	decoder_ready = false
-	if playing:
-		session.position_ticks = transcode_offset + video.position_ms() * 10000
-		if completed: session.position_ticks = maxi(session.position_ticks, _duration_ms() * 10000)
-		video.stop()
-		playing = false
-		await session.report("Stopped")
-	if generation != countdown_generation: return
 	screen.hide()
-	if show_details and not api.token.is_empty():
-		if was_photo: _show_library()
-		else: await _return_to_title(true)
 
 func _ended() -> void:
 	if not playing: return
 	var previous := session.item.duplicate(true)
-	var generation := countdown_generation + 1
-	await _stop(false, true)
+	var generation := await _finish_playback(true)
 	if generation != countdown_generation: return
 	if previous.has("MoviePartItems"):
 		var next_part := MovieParts.next(previous)
@@ -1052,31 +1047,20 @@ func _cancel_countdown() -> void:
 	screen.hide()
 
 func _video_failed(message: String) -> void:
+	if not playing: return
+	if not video.available():
+		_error(message)
+		return
 	status.text = message
-	if video.available() and playing:
-		if decoder_ready:
-			session.position_ticks = transcode_offset + video.position_ms() * 10000
-		decoder_ready = false
-		_update_timeline()
-		video.stop()
-		await session.retry_transcode()
+	var was_ready := decoder_ready
+	decoder_ready = false
+	_update_timeline()
+	reporting.close_decoder(session, video, was_ready)
+	await session.retry_transcode()
 
 func _error(message: String) -> void:
-	playback_quality_pending = false
-	subtitles.clear()
-	subtitle_overlay.text = ""
-	media_segments.clear()
-	world.player_skip_popup.update_segment({})
-	countdown_generation += 1
-	_cancel_countdown()
-	world.player_loading.hide()
-	player_overlay.hide()
-	seeking = false
-	decoder_ready = false
+	_finish_playback()
 	status.text = message
-	playing = false
-	video.stop()
-	screen.hide()
 	if get_viewport().use_xr: panel.show()
 
 func _exit_app() -> void:
@@ -1105,7 +1089,7 @@ func _process(delta: float) -> void:
 	_update_screen_follow()
 	if not playing: return
 	_update_loading()
-	subtitle_overlay.text = subtitles.text_at(int(transcode_offset / 10000) + video.position_ms()) if decoder_ready and not seeking else ""
+	subtitle_overlay.text = subtitles.text_at(reporting.position_ms(video)) if decoder_ready and not seeking else ""
 	timeline_elapsed += delta
 	if timeline_elapsed >= 0.25:
 		timeline_elapsed = 0.0
@@ -1114,12 +1098,7 @@ func _process(delta: float) -> void:
 			_video_failed("Switching to a hardware-decodable stream.")
 			return
 		_update_timeline()
-	if seeking or not decoder_ready: return
-	elapsed += delta
-	if elapsed >= 10:
-		elapsed = 0
-		session.position_ticks = transcode_offset + video.position_ms() * 10000
-		session.report("Progress", video.paused)
+	if decoder_ready and not seeking: reporting.update(delta, session, video)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE: _toggle_menu()
@@ -1147,7 +1126,7 @@ func _select_subtitle(index: int) -> void:
 	else:
 		subtitles.select(api, str(session.item.Id), session.media_source_id, index)
 	if restart: await _restart_stream()
-	else: session.report("Progress", video.paused)
+	elif decoder_ready: reporting.progress(session, video)
 	player_overlay.quick_access.refresh_tracks()
 
 func _select_audio(index: int) -> void:
@@ -1178,15 +1157,18 @@ func _select_quality(playback_mode: String, resolution: int, max_fps: int) -> vo
 	session.fallback_attempted = false
 	await _restart_stream(keep_transcoding)
 
-func _restart_stream(force_transcode: bool = false) -> void:
+func _restart_stream(force_transcode: bool = false, target_ms: int = -1) -> void:
+	var was_ready := decoder_ready
 	seeking = true
 	player_overlay.quick_access.refresh_tracks()
 	seek_paused = video.paused
 	decoder_ready = false
 	var current := countdown_generation
-	session.position_ticks = transcode_offset + video.position_ms() * 10000
-	video.stop()
-	await session.report("Stopped")
+	if target_ms >= 0:
+		_update_timeline()
+		status.text = "Seeking..."
+	await reporting.stop(session, video, was_ready)
 	if current != countdown_generation: return
+	if target_ms >= 0: session.position_ticks = target_ms * 10000
 	await session.open(session.item, force_transcode, true)
 	if current == countdown_generation and playing: player_overlay.quick_access.refresh_tracks()

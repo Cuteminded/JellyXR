@@ -61,7 +61,7 @@ func run_checks() -> void:
 		app.session.started = sample[0]
 		app.session.fallback_attempted = false
 		app.session.position_ticks = sample[2]
-		app.transcode_offset = 0
+		app.reporting.stream_opened(app.session)
 		app.playing = true
 		app.decoder_ready = sample[0]
 		video.position = sample[1]
