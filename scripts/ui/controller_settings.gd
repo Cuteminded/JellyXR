@@ -5,16 +5,18 @@ signal changed
 
 var bindings: ControllerBindings
 var controller_profiles: Dictionary[String, ControllerBindings] = {}
-var left_model: ControllerDiagramModel = preload("res://assets/controllers/generic.tres")
-var right_model: ControllerDiagramModel = preload("res://assets/controllers/generic.tres")
+var render_models: Object
+var model_ids: Dictionary[String, RID] = {}
+var models_changed := true
 var draft := ControllerBindings.new()
 var profile_drafts: Dictionary[String, ControllerBindings] = {}
-var left_profile := ""
-var right_profile := ""
+var profiles: Dictionary[String, String] = {}
 var binding_buttons: Dictionary = {}
 var action_buttons: Dictionary = {}
-var hand_views: Array[ControllerMappingHand] = []
+var hand_views: Dictionary[String, ControllerMappingHand] = {}
 var hands: BoxContainer
+var hint: Label
+var footer: HBoxContainer
 var editor: ControllerActionPopup
 var reset_button: Button
 var apply_button: Button
@@ -29,65 +31,82 @@ func _ready() -> void:
 		profile_draft.overrides = controller_profiles[profile].overrides.duplicate()
 		profile_drafts[profile] = profile_draft
 	add_theme_constant_override("separation", 16)
-	_hint("Choose a button or its action to change the mapping.")
+	if render_models == null and Engine.has_singleton("OpenXRRenderModelExtension"):
+		render_models = Engine.get_singleton("OpenXRRenderModelExtension")
+	if render_models != null:
+		for event in ["render_model_added", "render_model_removed", "render_model_top_level_path_changed"]:
+			render_models.connect(event, _models_changed)
+	hint = Widgets.label("No controllers detected", self, 18)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", Color("a4aec0"))
 	hands = BoxContainer.new()
 	hands.add_theme_constant_override("separation", 28)
 	add_child(hands)
-	_update_hands()
 	_build_editor()
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(spacer)
 	_build_footer()
+	footer.hide()
 	resized.connect(_adapt_layout)
 	visibility_changed.connect(_close_if_hidden)
 	_adapt_layout()
-	refresh()
+	if is_visible_in_tree(): _update_hands()
 
 func _process(_delta: float) -> void:
-	if is_visible_in_tree() and _update_hands():
-		_close_editor()
+	if is_visible_in_tree(): _update_hands()
 
-func _update_hands() -> bool:
-	var left := _editable_profile(&"left_hand")
-	var right := _editable_profile(&"right_hand")
-	if not hand_views.is_empty() and left == left_profile and right == right_profile:
-		return false
-	left_profile = left
-	right_profile = right
-	for column in hands.get_children():
+func _models_changed(_id: RID) -> void:
+	models_changed = true
+
+func _update_hands() -> void:
+	var left := ControllerBindings.active_profile(&"left_hand")
+	var right := ControllerBindings.active_profile(&"right_hand")
+	if not models_changed and left == profiles.get("left_hand") and right == profiles.get("right_hand"): return
+	models_changed = false
+	var available := {}
+	if render_models != null and render_models.is_active():
+		for id in render_models.render_model_get_all():
+			available[render_models.render_model_get_top_level_path(id)] = id
+	_update_hand("left_hand", left, available.get("/user/hand/left", RID()))
+	_update_hand("right_hand", right, available.get("/user/hand/right", RID()))
+	footer.visible = not hand_views.is_empty()
+	hint.text = "Choose a button or its action to change the mapping." if footer.visible else "No controllers detected"
+	refresh()
+
+func _update_hand(hand: String, profile: String, id: RID) -> void:
+	if profiles.get(hand) == profile and model_ids.get(hand) == id: return
+	profiles[hand] = profile
+	model_ids[hand] = id
+	if hand_views.has(hand):
+		var view := hand_views[hand]
+		for key in view.binding_buttons: binding_buttons.erase(key)
+		hand_views.erase(hand)
+		var column := view.get_parent()
 		hands.remove_child(column)
 		column.queue_free()
-	hand_views.clear()
-	binding_buttons.clear()
-	_build_hand("left_hand", ControllerBindings.PROFILES.get(left, {}).get("left_model", left_model), profile_drafts.get(left, draft))
-	_build_hand("right_hand", ControllerBindings.PROFILES.get(right, {}).get("right_model", right_model), profile_drafts.get(right, draft))
-	return true
+		if selected_key.begins_with(hand + "/"): _close_editor()
+	if not ControllerBindings.is_controller_profile(profile): return
+	var scene := ControllerDiagramModel.snapshot(render_models, id) if id.is_valid() else null
+	_build_hand(hand, scene, profile_drafts.get(profile, draft))
 
-func _editable_profile(hand: StringName) -> String:
-	var profile := ControllerBindings.active_profile(hand)
-	return profile if profile_drafts.has(profile) else ""
-
-func _hint(message: String) -> void:
-	var label := Widgets.label(message, self, 18)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_color_override("font_color", Color("a4aec0"))
-
-func _build_hand(hand: String, model: ControllerDiagramModel, hand_bindings: ControllerBindings) -> void:
+func _build_hand(hand: String, scene: Node3D, hand_bindings: ControllerBindings) -> void:
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hands.add_child(column)
+	if hand == "left_hand": hands.move_child(column, 0)
 	var label := Widgets.label("Left controller" if hand == "left_hand" else "Right controller", column, 22)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if hand == "right_hand" else HORIZONTAL_ALIGNMENT_LEFT
 	var view := ControllerMappingHand.new()
 	view.hand = hand
-	view.model = model
+	view.model_scene = scene
 	view.bindings = hand_bindings
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.button_selected.connect(_select_button)
 	column.add_child(view)
-	hand_views.append(view)
+	hand_views[hand] = view
 	binding_buttons.merge(view.binding_buttons)
 
 func _build_editor() -> void:
@@ -98,7 +117,7 @@ func _build_editor() -> void:
 	action_buttons = editor.action_buttons
 
 func _build_footer() -> void:
-	var footer := HBoxContainer.new()
+	footer = HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_END
 	footer.add_theme_constant_override("separation", 16)
 	add_child(footer)
@@ -112,8 +131,8 @@ func _adapt_layout() -> void:
 func _select_button(key: String) -> void:
 	selected_key = key
 	var right := key.begins_with("right_hand/")
-	var view := hand_views[1 if right else 0]
-	var title := "%s controller\n%s" % ["Right" if right else "Left", view.model.button_labels.get(key.get_slice("/", 1), key)]
+	var view := hand_views[key.get_slice("/", 0)]
+	var title := "%s controller\n%s" % ["Right" if right else "Left", view.bindings.buttons()[key]]
 	editor.show_choices(title, view.bindings.action_for(key))
 	refresh()
 
@@ -130,12 +149,12 @@ func _close_if_hidden() -> void:
 
 func _assign(action: String) -> void:
 	if selected_key.is_empty(): return
-	var view := hand_views[1 if selected_key.begins_with("right_hand/") else 0]
+	var view := hand_views[selected_key.get_slice("/", 0)]
 	view.bindings.assign(selected_key, action)
 	_close_editor()
 
 func _reset() -> void:
-	for view in hand_views:
+	for view in hand_views.values():
 		for key in view.bindings.buttons():
 			if key.begins_with(view.hand + "/"):
 				view.bindings.overrides.erase(key)
@@ -153,7 +172,7 @@ func show_save_result(result: Error) -> void:
 	refresh()
 
 func refresh() -> void:
-	for view in hand_views:
+	for view in hand_views.values():
 		view.selected_key = selected_key
 		view.refresh()
 	var dirty := draft.overrides != bindings.overrides

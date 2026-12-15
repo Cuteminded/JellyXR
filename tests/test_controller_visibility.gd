@@ -11,6 +11,7 @@ func run_checks() -> void:
 	app.shell.set_signed_in(true)
 	var world: ViewingWorld = app.world
 	check_controller_materials(world)
+	check_generic_controller(world)
 	var menu := world.viewport
 	var controls := world.player_overlay.viewport
 	assert(menu.get_parent() is SubViewportContainer and not world.panel.visible, "Desktop uses a separate menu container")
@@ -77,6 +78,48 @@ func run_checks() -> void:
 	await process_frame
 	print("Controller visibility checks: PASS")
 	quit()
+
+func check_generic_controller(world: ViewingWorld) -> void:
+	var visual := ViewingWorld.ControllerVisual.new(&"left_hand")
+	visual.model_added.connect(world._prepare_controller_model)
+	world.camera.get_parent().add_child(visual)
+	visual._process(0)
+	assert(visual.fallback == null, "A missing hand never creates a generic controller")
+	var tracker := XRControllerTracker.new()
+	tracker.name = &"left_hand"
+	tracker.profile = "/interaction_profiles/oculus/touch_controller"
+	XRServer.add_tracker(tracker)
+	var grip := Transform3D(Basis.IDENTITY, Vector3(0.15, 1, -0.5))
+	tracker.set_pose(&"grip", grip, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	visual._process(0)
+	var fallback := visual.fallback
+	assert(fallback.visible and fallback.position.is_equal_approx(grip.origin), "The generic model follows the grip pose")
+	var part := fallback.find_child("button_x", true, false) as MeshInstance3D
+	assert(part.get_active_material(0).use_z_clip_scale, "Generic models share the menu depth range")
+	var native := Node3D.new()
+	visual._native_added(native)
+	assert(fallback.visible, "An empty render model keeps the generic model visible")
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = BoxMesh.new()
+	native.add_child(mesh)
+	visual._native_added(native)
+	visual._process(0)
+	assert(not fallback.visible, "OpenXR geometry takes priority")
+	visual._native_removed(native)
+	native.free()
+	visual._process(0)
+	assert(fallback.visible and visual.fallback == fallback, "Removing the native model reuses the generic controller")
+	tracker.invalidate_pose(&"grip")
+	visual._process(0)
+	assert(not fallback.visible, "Lost tracking hides the model")
+	tracker.set_pose(&"aim", grip, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	visual._process(0)
+	assert(fallback.visible, "Aim-only tracking can still show the controller")
+	tracker.profile = "/interaction_profiles/ext/hand_interaction_ext"
+	visual._process(0)
+	assert(not fallback.visible, "Bare hands do not show controller models")
+	XRServer.remove_tracker(tracker)
+	visual.free()
 
 func check_controller_materials(world: ViewingWorld) -> void:
 	var model := Node3D.new()

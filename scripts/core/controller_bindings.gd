@@ -2,6 +2,7 @@ class_name ControllerBindings
 extends RefCounted
 
 const STEAM_FRAME_PROFILE := "/interaction_profiles/valve/frame_controller_valve"
+const DPAD_DIRECTIONS := {"dpad_up": Vector2.UP, "dpad_down": Vector2.DOWN, "dpad_left": Vector2.LEFT, "dpad_right": Vector2.RIGHT}
 
 const ACTIONS := {
 	"none": "No action",
@@ -59,9 +60,7 @@ const PROFILES := {
 		"name": "Steam Frame",
 		"config_section": "controls_steam_frame",
 		"buttons": STEAM_FRAME_BUTTONS,
-		"defaults": STEAM_FRAME_DEFAULTS,
-		"left_model": preload("res://assets/controllers/steam_frame_left.tres"),
-		"right_model": preload("res://assets/controllers/steam_frame_right.tres")
+		"defaults": STEAM_FRAME_DEFAULTS
 	}
 }
 
@@ -74,6 +73,9 @@ func _init(controller_profile: String = "") -> void:
 static func active_profile(hand: StringName) -> String:
 	var tracker := XRServer.get_tracker(hand) as XRPositionalTracker
 	return tracker.get_tracker_profile().strip_edges() if tracker != null else ""
+
+static func is_controller_profile(path: String) -> bool:
+	return path not in ["", "none", "/interaction_profiles/none", "/interaction_profiles/ext/hand_interaction_ext"]
 
 func buttons() -> Dictionary:
 	return PROFILES.get(profile, {}).get("buttons", BUTTONS)

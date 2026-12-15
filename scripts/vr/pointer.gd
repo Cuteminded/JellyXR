@@ -18,7 +18,7 @@ func _ready() -> void:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_color = Color("6de3cf")
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.no_depth_test = true
+	VrOverlayMaterial.apply_depth(material)
 	material.render_priority = 127
 	beam = MeshInstance3D.new()
 	var shape := CylinderMesh.new()

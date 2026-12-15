@@ -333,6 +333,13 @@ func run_checks() -> void:
 	reset_timing.pressed.emit()
 	check(subtitle_track.delay_ms == 0, "Reset timing clears the active subtitle delay")
 	var info_saves := fixture.saves
+	var trackers: Array[XRControllerTracker] = []
+	for hand in ["left_hand", "right_hand"]:
+		var tracker := XRControllerTracker.new()
+		tracker.name = hand
+		tracker.profile = "/interaction_profiles/oculus/touch_controller"
+		XRServer.add_tracker(tracker)
+		trackers.append(tracker)
 	view.navigation_buttons[5].pressed.emit()
 	check(view.sections[5].visible and not view.sections[4].visible and view.section_heading.text == "Controls", "Controls is between Subtitles and Info")
 	var controls := view.controller_controls
@@ -350,9 +357,9 @@ func run_checks() -> void:
 	check(not controls.editor.visible, "Choosing an action dismisses the popup")
 	check(fixture.controller_bindings.action_for(binding_key) == "settings" and fixture.saves == info_saves, "Draft shortcuts do not affect active input or save before Apply")
 	check(controls.draft.action_for(binding_key) == "pause" and not controls.apply_button.disabled, "Changing a shortcut enables Apply")
-	check(controls.hand_views[0].action_labels[binding_key].text == "Play / pause", "The shortcut row shows the draft action")
-	controls.hand_views[1].hotspots["right_hand/by_button"].pressed.emit()
-	check(controls.selected_key == "right_hand/by_button", "Controller hotspots select the matching action editor")
+	check(controls.hand_views["left_hand"].action_labels[binding_key].text == "Play / pause", "The shortcut row shows the draft action")
+	controls.hand_views["right_hand"].hotspots["right_hand/by_button"].pressed.emit()
+	check(controls.selected_key == "right_hand/by_button", "The generic controller hotspot opens its own action editor")
 	controls.editor.backdrop.pressed.emit()
 	check(not controls.editor.visible and controls.draft.action_for(binding_key) == "pause", "Clicking outside dismisses the popup without losing pending choices")
 	controls.binding_buttons[binding_key].pressed.emit()
@@ -384,6 +391,7 @@ func run_checks() -> void:
 		await capture("settings-controls-popup-narrow")
 		check(Rect2(Vector2.ZERO, Vector2(root.size)).encloses(controls.editor.panel.get_rect()), "The popup fits inside a narrow viewport")
 		root.size = Vector2i(1440, 900)
+	for tracker in trackers: XRServer.remove_tracker(tracker)
 	view.navigation_buttons[6].pressed.emit()
 	check(not controls.editor.visible, "Leaving Controls dismisses its popup")
 	check(view.sections[6].visible and not view.sections[5].visible and view.section_heading.text == "Info", "Info is reachable from the settings sidebar")

@@ -9,6 +9,7 @@ signal recenter_requested
 signal screen_move_started
 
 const ScreenLighting := preload("res://scripts/vr/screen_lighting.gd")
+const ControllerVisual := preload("res://scripts/vr/controller_visual.gd")
 
 var settings: JellyXRSettings
 var camera: Camera3D
@@ -30,7 +31,7 @@ var player_loading: PlayerLoading
 var player_skip_popup: PlayerSkipPopup
 var skip_screen_size := Vector3(4.0, 16.0 / 9.0, 0.0)
 var pointers: Array[LaserPointer] = []
-var controller_models: OpenXRRenderModelManager
+var controller_models: Node3D
 var moving_controller: XRController3D
 var move_button := ""
 var screen_controller_offset := Transform3D.IDENTITY
@@ -100,10 +101,12 @@ func setup() -> void:
 	apply_environment()
 	if immersive:
 		_bind_menu_viewport()
-		controller_models = OpenXRRenderModelManager.new()
-		controller_models.render_model_added.connect(_prepare_controller_model)
+		controller_models = Node3D.new()
 		origin.add_child(controller_models)
 		for hand in ["left_hand", "right_hand"]:
+			var visual := ControllerVisual.new(hand)
+			visual.model_added.connect(_prepare_controller_model)
+			controller_models.add_child(visual)
 			var pointer := LaserPointer.new()
 			pointer.tracker = hand
 			pointer.pose = "aim"
