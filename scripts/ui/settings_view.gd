@@ -4,6 +4,7 @@ extends VBoxContainer
 signal screen_changed
 signal screen_follow_changed
 signal environment_changed
+signal room_lighting_changed
 signal playback_changed
 signal library_changed
 signal retry_libraries_requested
@@ -36,6 +37,7 @@ var section_heading: Label
 var sort_order_choices: HBoxContainer
 var environment_choices: VBoxContainer
 var environment_buttons: Dictionary = {}
+var room_lighting_slider: HSlider
 var follow_switch: CheckButton
 var hardware_labels: Dictionary = {}
 var video_backend: VideoBackend
@@ -483,13 +485,14 @@ func _build_screen_position(parent: VBoxContainer) -> void:
 	screen_dimensions.add_theme_constant_override("v_separation", 18)
 	parent.add_child(screen_dimensions)
 	for entry in [["Width", "width", 1.5, 7.0, " m"], ["Distance", "distance", 1.5, 8.0, " m"], ["Height", "height", -2.0, 2.0, " m"], ["Curvature", "curvature", 0.0, 1.2, ""]]:
-		_slider(entry, screen_dimensions)
+		var slider := _slider(entry, screen_dimensions, screen_changed)
+		slider.editable = not settings.has_fixed_screen() and projection_mode == VideoProjection.Mode.SCREEN
 
 func _screen_position_hint() -> String:
 	if projection_mode != VideoProjection.Mode.SCREEN:
 		return "Screen position does not affect 180° or 360° video. Recenter to change your forward direction."
 	if settings.has_fixed_screen():
-		return "Theatre has a fixed screen. Choose Void or Passthrough on the Environment page to adjust it."
+		return "%s has a fixed screen. Choose Void or Passthrough on the Environment page to adjust it." % settings.environment
 	return "Set the screen size, distance, height and curve."
 
 func _build_environment(parent: VBoxContainer) -> void:
@@ -503,10 +506,12 @@ func _build_environment(parent: VBoxContainer) -> void:
 	var descriptions := {
 		"Void": "A dark background. Change the screen size and position in Screen settings.",
 		"Passthrough": _passthrough_description(),
-		"Theatre": "Watch from a seat in a virtual theatre. Recenter to face the screen."
+		"Theatre": "An Art Deco theatre with velvet curtains and a wooden stage.",
+		"Cinema": "A wide screen and tiered seats in a modern auditorium.",
+		"Living Room": "A sofa facing a large TV with a city view at dusk."
 	}
 	for value: String in JellyXRSettings.ENVIRONMENTS:
-		var card := fixed if value == "Theatre" else adjustable
+		var card := fixed if value in JellyXRSettings.ROOMS else adjustable
 		var choice := _choice(value, value == settings.environment, group, card,
 			func(): settings.environment = value; _rebuild_screen(); environment_changed.emit(); _save())
 		environment_buttons[value] = choice
@@ -515,6 +520,7 @@ func _build_environment(parent: VBoxContainer) -> void:
 			choice.disabled = true
 			choice.tooltip_text = descriptions[value]
 	_build_follow_switch(adjustable)
+	room_lighting_slider = _slider(["Room lights", "room_lighting", 0, 100, "%"], fixed, room_lighting_changed, 5.0)
 
 func _passthrough_description() -> String:
 	if passthrough_supported:
@@ -552,7 +558,7 @@ func _rebuild_screen() -> void:
 	_build_screen(section)
 	_adapt_columns()
 
-func _slider(entry: Array, parent: Node) -> void:
+func _slider(entry: Array, parent: Node, changed: Signal, step := 0.05) -> HSlider:
 	var row := VBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 4)
@@ -561,23 +567,27 @@ func _slider(entry: Array, parent: Node) -> void:
 	row.add_child(labels)
 	var name_label := Widgets.label(entry[0], labels, 22)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var value_label := Widgets.label("%.2f%s" % [settings.get(entry[1]), entry[4]], labels, 20)
+	var value_label := Widgets.label(_slider_value(settings.get(entry[1]), entry[4]), labels, 20)
 	var slider := preload("res://scripts/ui/screen_position_slider.gd").new()
 	slider.accessibility_name = entry[0]
 	slider.custom_minimum_size.y = 48
 	slider.min_value = entry[2]
 	slider.max_value = entry[3]
-	slider.step = 0.05
+	slider.step = step
 	slider.value = settings.get(entry[1])
-	slider.editable = not settings.has_fixed_screen() and projection_mode == VideoProjection.Mode.SCREEN
 	row.add_child(slider)
 	slider.value_changed.connect(func(value: float):
 		settings.set(entry[1], value)
-		value_label.text = "%.2f%s" % [value, entry[4]]
-		screen_changed.emit()
+		value_label.text = _slider_value(value, entry[4])
+		changed.emit()
 		if not dragging_slider: _save())
 	slider.drag_started.connect(func(): dragging_slider = true)
 	slider.drag_ended.connect(func(_changed: bool): dragging_slider = false; _save())
+	return slider
+
+func _slider_value(value: float, unit: String) -> String:
+	if unit == "%": return "%.0f%%" % value
+	return "%.2f%s" % [value, unit]
 
 func _save() -> void:
 	status.emit("Settings saved." if settings.save() == OK else "Could not save settings. Check available storage and try again.")

@@ -16,8 +16,9 @@ var panorama: MeshInstance3D
 var panoramic := false
 var panorama_angle := TAU
 var material: ShaderMaterial
-var theatre: TheatreEnvironment
-var theatre_transform := Transform3D.IDENTITY
+var rooms: Dictionary[String, ViewingRoom] = {}
+var active_room: ViewingRoom
+var room_transform := Transform3D.IDENTITY
 var passthrough := PassthroughEnvironment.new()
 var player_overlay: PlayerOverlay
 var panoramic_controls: Node3D
@@ -216,25 +217,32 @@ func _prepare_controller_model(node: Node) -> void:
 	for child in node.get_children():
 		_prepare_controller_model(child)
 
-func recenter_theatre(viewer: Transform3D) -> void:
-	theatre_transform = TheatreEnvironment.recentered_transform(viewer, theatre_transform)
-	if theatre != null: theatre.global_transform = theatre_transform
+func recenter_room(viewer: Transform3D) -> void:
+	room_transform = ViewingRoom.recentered_transform(viewer, room_transform)
+	if active_room != null: active_room.global_transform = room_transform
 
 func apply_environment() -> void:
 	var immersive_video := panoramic and screen.visible
 	passthrough.apply(settings.environment == "Passthrough" and not immersive_video)
-	if not settings.has_fixed_screen() or immersive_video:
-		if theatre != null: theatre.hide()
-		return
-	if theatre == null:
-		theatre = TheatreEnvironment.new()
-		add_child(theatre)
-		theatre.global_transform = theatre_transform
-		theatre.build()
-	elif theatre.visible:
-		return
-	theatre.show()
-	screen.global_transform = theatre.projection_transform()
+	var selected := settings.environment if settings.has_fixed_screen() and not immersive_video else ""
+	if active_room != null:
+		if rooms.get(selected) == active_room: return
+		active_room.hide()
+		active_room = null
+	if selected.is_empty(): return
+	if not rooms.has(selected):
+		var room := ViewingRoom.create(selected)
+		add_child(room)
+		room.build()
+		rooms[selected] = room
+	active_room = rooms[selected]
+	active_room.global_transform = room_transform
+	apply_room_lighting()
+	active_room.show()
+	screen.global_transform = active_room.projection_transform()
+
+func apply_room_lighting() -> void:
+	if active_room != null: active_room.set_lighting(remap(settings.room_lighting, 0.0, 100.0, 0.1, 1.0))
 
 func set_panoramic(enabled: bool, horizontal_angle: float = TAU) -> void:
 	panoramic = enabled

@@ -46,10 +46,11 @@ func run_checks() -> void:
 	pointer.position += Vector3.ONE
 	app.world._update_screen_move()
 	assert(app.world.moving_controller == null and app.screen.global_transform.is_equal_approx(moved), "Releasing leaves the screen in place")
-	app.settings.environment = "Theatre"
-	tracker.set_input(&"grip_click", true)
-	assert(app.world.moving_controller == null, "The Theatre screen stays fixed")
-	tracker.set_input(&"grip_click", false)
+	for environment in JellyXRSettings.ROOMS:
+		app.settings.environment = environment
+		tracker.set_input(&"grip_click", true)
+		assert(app.world.moving_controller == null, "Room screens stay fixed")
+		tracker.set_input(&"grip_click", false)
 	app.settings.environment = "Passthrough"
 	app.world.panoramic = true
 	tracker.set_input(&"grip_click", true)

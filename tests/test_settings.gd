@@ -43,6 +43,7 @@ func run_checks() -> void:
 	check(legacy.save(legacy_path) == OK, "Legacy screen height fixture can be saved")
 	var migrated := JellyXRSettings.new()
 	migrated.load_settings(legacy_path)
+	check(migrated.room_lighting == 100.0, "Existing settings preserve full room lighting.")
 	check(is_equal_approx(migrated.height, 0.0) and is_equal_approx(migrated.screen_height_offset(), -0.2), "Existing lowered screen positions become zero without moving the screen")
 	migrated.save(legacy_path)
 	var reloaded := JellyXRSettings.new()
@@ -53,6 +54,7 @@ func run_checks() -> void:
 	settings.library_sort_order = "Descending"
 	settings.set_library_preferences("library-id", {"stereo": Stereo.Mode.FULL_SBS, "projection": VideoProjection.Mode.EQUIRECTANGULAR_180, "hidden": true})
 	settings.environment = "Passthrough"
+	settings.room_lighting = 0.0
 	check(not settings.follow_screen, "Screen following is off by default.")
 	settings.follow_screen = true
 	settings.playback_mode = "original"
@@ -66,6 +68,7 @@ func run_checks() -> void:
 	check(restored.library_preferences("library-id") == settings.library_preferences("library-id"), "Library preferences survive a restart by ID.")
 	check(restored.library_preferences("other-id") == JellyXRSettings.LIBRARY_DEFAULTS, "Each library has independent defaults.")
 	check(restored.environment == "Passthrough", "Passthrough preference survives a restart.")
+	check(restored.room_lighting == 0.0, "Room lights stay at minimum across restarts.")
 	check(restored.follow_screen, "Screen following survives a restart.")
 	check(restored.playback_mode == "original", "Playback preference survives a restart.")
 	check(restored.transcode_resolution == 1440, "The 2K transcoding preference survives a restart.")
@@ -75,6 +78,7 @@ func run_checks() -> void:
 	config.set_value("library", "sort_by", "Invalid")
 	config.set_value("library", "sort_order", "Invalid")
 	config.set_value("screen", "environment", "Invalid")
+	config.set_value("screen", "room_lighting", 150)
 	config.set_value("playback", "mode", "Invalid")
 	config.set_value("playback", "transcode_resolution", 999)
 	config.set_value("playback", "transcode_max_fps", 999)
@@ -82,6 +86,7 @@ func run_checks() -> void:
 	restored.load_settings(path)
 	check(restored.library_sort_by == "SortName" and restored.library_sort_order == "Ascending", "Invalid sorting preferences use safe defaults.")
 	check(restored.environment == "Void", "Invalid environments fall back to Void.")
+	check(restored.room_lighting == 100.0, "Room lighting cannot exceed full brightness.")
 	check(restored.playback_mode == "auto", "Invalid playback preferences fall back to Automatic.")
 	check(restored.transcode_resolution == 1080, "Invalid conversion resolutions fall back to 1080p.")
 	check(restored.transcode_max_fps == 30, "Invalid frame rate limits fall back to 30 fps.")
@@ -94,7 +99,7 @@ func run_checks() -> void:
 	check(restored.transcode_max_fps == 30, "Existing settings without a frame rate limit keep the 30 fps default.")
 	check(not restored.follow_screen, "Existing settings without screen following keep a stationary screen.")
 	config.set_value("screen", "environment_version", 1)
-	for names in [["Theatre", "Theatre"], ["Cinema", "Void"], ["Theatre LowRes", "Void"], [123, "Void"]]:
+	for names in [["Theatre", "Theatre"], ["Cinema", "Cinema"], ["Living Room", "Living Room"], ["Theatre LowRes", "Void"], [123, "Void"]]:
 		config.set_value("screen", "environment", names[0])
 		check(config.save(path) == OK, "Environment fixture can be saved.")
 		restored.load_settings(path)
@@ -176,12 +181,31 @@ func run_checks() -> void:
 	environment_tab.button_pressed = true
 	environment_tab.pressed.emit()
 	check(view.sections[2].visible and not view.sections[1].visible, "Environment has its own settings page.")
-	check(view.environment_buttons.keys() == ["Void", "Passthrough", "Theatre"], "Only the three supported environments are listed.")
+	check(view.environment_buttons.keys() == ["Void", "Passthrough", "Theatre", "Cinema", "Living Room"], "All five supported environments are listed.")
+	await process_frame
+	await process_frame
+	var adjustable := view.environment_choices.get_child(0) as Control
+	var fixed := view.environment_choices.get_child(1) as Control
+	check(fixed.position.y >= adjustable.get_rect().end.y and fixed.position.x == adjustable.position.x, "Fixed rooms appear below adjustable environments.")
 	var theatre_choice: CheckBox = view.environment_buttons["Theatre"]
 	theatre_choice.button_pressed = true
 	theatre_choice.pressed.emit()
 	check(fixture.environment == "Theatre" and fixture.has_fixed_screen(), "Selecting Theatre enables fixed screen mode.")
 	check(not (view.screen_dimensions.get_child(0).get_child(1) as HSlider).editable, "Theatre has a fixed screen.")
+	var lighting := view.room_lighting_slider
+	var lighting_label: Label = lighting.get_parent().get_child(0).get_child(1)
+	var saves_before_drag := fixture.saves
+	var screen_changes := changes.size()
+	lighting.drag_started.emit()
+	lighting.value = 50
+	check(lighting_label.text == "50%", "Room lights show the slider percentage.")
+	lighting.value = 0
+	check(lighting_label.text == "0%", "Room lights show zero at minimum brightness.")
+	check(fixture.room_lighting == 0 and fixture.saves == saves_before_drag, "Dragging dims the lights live without saving each step.")
+	lighting.drag_ended.emit(true)
+	check(fixture.saves == saves_before_drag + 1 and changes.size() == screen_changes, "Room lighting saves once without moving the screen.")
+	lighting.adjust_horizontal(1.0)
+	check(fixture.room_lighting == 5 and fixture.saves == saves_before_drag + 2, "The joystick can raise the lights from minimum.")
 	var saved := JellyXRSettings.new()
 	saved.device_id = "test-device"
 	saved.environment = "Theatre"

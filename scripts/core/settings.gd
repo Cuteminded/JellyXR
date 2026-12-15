@@ -4,7 +4,8 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SCREEN_HEIGHT_ORIGIN := -0.2
 const SCREEN_KEYS := ["width", "distance", "height", "curvature"]
-const ENVIRONMENTS := ["Void", "Passthrough", "Theatre"]
+const ROOMS := ["Theatre", "Cinema", "Living Room"]
+const ENVIRONMENTS := ["Void", "Passthrough"] + ROOMS
 const PLAYBACK_MODES := ["auto", "original", "transcoded"]
 const DEFAULT_TRANSCODE_MAX_FPS := 30
 const TRANSCODE_MAX_FPS_OPTIONS := [24, 25, 30, 50, 60]
@@ -31,6 +32,7 @@ var distance := 3.0
 var height := 0.0
 var curvature := 0.0
 var environment := "Void"
+var room_lighting := 100.0
 var follow_screen := false
 var server := ""
 var device_id := ""
@@ -66,6 +68,7 @@ func load_settings(path: String = PATH) -> void:
 	follow_screen = config.get_value("screen", "follow_screen", false) == true
 	environment = str(config.get_value("screen", "environment", "Void"))
 	if environment not in ENVIRONMENTS: environment = "Void"
+	room_lighting = clampf(config.get_value("screen", "room_lighting", 100.0), 0.0, 100.0)
 	server = config.get_value("connection", "server", "")
 	device_id = config.get_value("connection", "device_id", "")
 	library_sort_by = str(config.get_value("library", "sort_by", "SortName"))
@@ -99,7 +102,7 @@ func screen_height_offset() -> float:
 	return height + SCREEN_HEIGHT_ORIGIN
 
 func has_fixed_screen() -> bool:
-	return environment == "Theatre"
+	return environment in ROOMS
 
 func library_preferences(id: String) -> Dictionary:
 	return _library_preferences.get(id, LIBRARY_DEFAULTS).duplicate()
@@ -137,6 +140,7 @@ func save(path: String = PATH) -> Error:
 		config.set_value("screen", key, get(key))
 	config.set_value("screen", "height_origin", SCREEN_HEIGHT_ORIGIN)
 	config.set_value("screen", "environment", environment)
+	config.set_value("screen", "room_lighting", room_lighting)
 	config.set_value("screen", "follow_screen", follow_screen)
 	config.set_value("connection", "server", server)
 	config.set_value("connection", "device_id", device_id)
