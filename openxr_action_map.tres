@@ -177,6 +177,12 @@ localized_name = "Y button"
 action_type = 0
 toplevel_paths = PackedStringArray("/user/hand/right")
 
+[sub_resource type="OpenXRAction" id="OpenXRAction_bumper_click"]
+resource_name = "bumper_click"
+localized_name = "Bumper click"
+action_type = 0
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
+
 [sub_resource type="OpenXRAction" id="OpenXRAction_eye_gaze"]
 resource_name = "eye_gaze_pose"
 localized_name = "Eye gaze pose"
@@ -199,7 +205,7 @@ bindings = [SubResource("OpenXRIPBinding_eye_gaze")]
 [sub_resource type="OpenXRActionSet" id="OpenXRActionSet_ngwcy"]
 resource_name = "godot"
 localized_name = "Godot action set"
-actions = [SubResource("OpenXRAction_6ivru"), SubResource("OpenXRAction_vfhwq"), SubResource("OpenXRAction_5w03k"), SubResource("OpenXRAction_typ1r"), SubResource("OpenXRAction_clvbf"), SubResource("OpenXRAction_5bppb"), SubResource("OpenXRAction_3k6la"), SubResource("OpenXRAction_i8esw"), SubResource("OpenXRAction_um1hv"), SubResource("OpenXRAction_oqnsu"), SubResource("OpenXRAction_r5bl7"), SubResource("OpenXRAction_ytptc"), SubResource("OpenXRAction_iphn4"), SubResource("OpenXRAction_3p2as"), SubResource("OpenXRAction_wdehm"), SubResource("OpenXRAction_clfly"), SubResource("OpenXRAction_e1frq"), SubResource("OpenXRAction_l7aq8"), SubResource("OpenXRAction_oi0ij"), SubResource("OpenXRAction_m08eo"), SubResource("OpenXRAction_c4j1d"), SubResource("OpenXRAction_sopde"), SubResource("OpenXRAction_sow2k"), SubResource("OpenXRAction_dpad_up"), SubResource("OpenXRAction_dpad_down"), SubResource("OpenXRAction_dpad_left"), SubResource("OpenXRAction_dpad_right"), SubResource("OpenXRAction_view_button"), SubResource("OpenXRAction_x_button"), SubResource("OpenXRAction_y_button")]
+actions = [SubResource("OpenXRAction_6ivru"), SubResource("OpenXRAction_vfhwq"), SubResource("OpenXRAction_5w03k"), SubResource("OpenXRAction_typ1r"), SubResource("OpenXRAction_clvbf"), SubResource("OpenXRAction_5bppb"), SubResource("OpenXRAction_3k6la"), SubResource("OpenXRAction_i8esw"), SubResource("OpenXRAction_um1hv"), SubResource("OpenXRAction_oqnsu"), SubResource("OpenXRAction_r5bl7"), SubResource("OpenXRAction_ytptc"), SubResource("OpenXRAction_iphn4"), SubResource("OpenXRAction_3p2as"), SubResource("OpenXRAction_wdehm"), SubResource("OpenXRAction_clfly"), SubResource("OpenXRAction_e1frq"), SubResource("OpenXRAction_l7aq8"), SubResource("OpenXRAction_oi0ij"), SubResource("OpenXRAction_m08eo"), SubResource("OpenXRAction_c4j1d"), SubResource("OpenXRAction_sopde"), SubResource("OpenXRAction_sow2k"), SubResource("OpenXRAction_dpad_up"), SubResource("OpenXRAction_dpad_down"), SubResource("OpenXRAction_dpad_left"), SubResource("OpenXRAction_dpad_right"), SubResource("OpenXRAction_view_button"), SubResource("OpenXRAction_x_button"), SubResource("OpenXRAction_y_button"), SubResource("OpenXRAction_bumper_click")]
 
 [sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_r3qn1"]
 action = SubResource("OpenXRAction_oi0ij")
@@ -813,9 +819,17 @@ binding_path = "/user/hand/right/input/x/click"
 action = SubResource("OpenXRAction_y_button")
 binding_path = "/user/hand/right/input/y/click"
 
+[sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_frame_34"]
+action = SubResource("OpenXRAction_bumper_click")
+binding_path = "/user/hand/left/input/bumper/click"
+
+[sub_resource type="OpenXRIPBinding" id="OpenXRIPBinding_frame_35"]
+action = SubResource("OpenXRAction_bumper_click")
+binding_path = "/user/hand/right/input/bumper/click"
+
 [sub_resource type="OpenXRInteractionProfile" id="OpenXRInteractionProfile_frame"]
 interaction_profile_path = "/interaction_profiles/valve/frame_controller_valve"
-bindings = [SubResource("OpenXRIPBinding_frame_0"), SubResource("OpenXRIPBinding_frame_1"), SubResource("OpenXRIPBinding_frame_2"), SubResource("OpenXRIPBinding_frame_3"), SubResource("OpenXRIPBinding_frame_4"), SubResource("OpenXRIPBinding_frame_5"), SubResource("OpenXRIPBinding_frame_6"), SubResource("OpenXRIPBinding_frame_7"), SubResource("OpenXRIPBinding_frame_8"), SubResource("OpenXRIPBinding_frame_9"), SubResource("OpenXRIPBinding_frame_10"), SubResource("OpenXRIPBinding_frame_11"), SubResource("OpenXRIPBinding_frame_12"), SubResource("OpenXRIPBinding_frame_13"), SubResource("OpenXRIPBinding_frame_14"), SubResource("OpenXRIPBinding_frame_15"), SubResource("OpenXRIPBinding_frame_16"), SubResource("OpenXRIPBinding_frame_17"), SubResource("OpenXRIPBinding_frame_18"), SubResource("OpenXRIPBinding_frame_19"), SubResource("OpenXRIPBinding_frame_20"), SubResource("OpenXRIPBinding_frame_21"), SubResource("OpenXRIPBinding_frame_22"), SubResource("OpenXRIPBinding_frame_23"), SubResource("OpenXRIPBinding_frame_24"), SubResource("OpenXRIPBinding_frame_25"), SubResource("OpenXRIPBinding_frame_26"), SubResource("OpenXRIPBinding_frame_27"), SubResource("OpenXRIPBinding_frame_28"), SubResource("OpenXRIPBinding_frame_29"), SubResource("OpenXRIPBinding_frame_30"), SubResource("OpenXRIPBinding_frame_31"), SubResource("OpenXRIPBinding_frame_32"), SubResource("OpenXRIPBinding_frame_33")]
+bindings = [SubResource("OpenXRIPBinding_frame_0"), SubResource("OpenXRIPBinding_frame_1"), SubResource("OpenXRIPBinding_frame_2"), SubResource("OpenXRIPBinding_frame_3"), SubResource("OpenXRIPBinding_frame_4"), SubResource("OpenXRIPBinding_frame_5"), SubResource("OpenXRIPBinding_frame_6"), SubResource("OpenXRIPBinding_frame_7"), SubResource("OpenXRIPBinding_frame_8"), SubResource("OpenXRIPBinding_frame_9"), SubResource("OpenXRIPBinding_frame_10"), SubResource("OpenXRIPBinding_frame_11"), SubResource("OpenXRIPBinding_frame_12"), SubResource("OpenXRIPBinding_frame_13"), SubResource("OpenXRIPBinding_frame_14"), SubResource("OpenXRIPBinding_frame_15"), SubResource("OpenXRIPBinding_frame_16"), SubResource("OpenXRIPBinding_frame_17"), SubResource("OpenXRIPBinding_frame_18"), SubResource("OpenXRIPBinding_frame_19"), SubResource("OpenXRIPBinding_frame_20"), SubResource("OpenXRIPBinding_frame_21"), SubResource("OpenXRIPBinding_frame_22"), SubResource("OpenXRIPBinding_frame_23"), SubResource("OpenXRIPBinding_frame_24"), SubResource("OpenXRIPBinding_frame_25"), SubResource("OpenXRIPBinding_frame_26"), SubResource("OpenXRIPBinding_frame_27"), SubResource("OpenXRIPBinding_frame_28"), SubResource("OpenXRIPBinding_frame_29"), SubResource("OpenXRIPBinding_frame_30"), SubResource("OpenXRIPBinding_frame_31"), SubResource("OpenXRIPBinding_frame_32"), SubResource("OpenXRIPBinding_frame_33"), SubResource("OpenXRIPBinding_frame_34"), SubResource("OpenXRIPBinding_frame_35")]
 
 [resource]
 action_sets = [SubResource("OpenXRActionSet_ngwcy"), SubResource("OpenXRActionSet_eyes")]

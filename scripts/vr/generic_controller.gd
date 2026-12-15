@@ -43,6 +43,9 @@ func _logo_button(side: int) -> void:
 	_part("JXR", center + Vector3.UP * 0.85, logo).rotation_degrees.x = -90
 
 func _build_frame_buttons(left: bool) -> void:
+	var bumper := _disc("button_bumper", Vector3(14 if left else -14, 11, -76), 6, 6, Color("38393e"), 2)
+	bumper.rotation_degrees.x = -60
+	bumper.scale.x = 2.4
 	_stick(Vector3(29 if left else -29, 20, -36))
 	if left:
 		_button("View", Vector3(23, 20, -55))

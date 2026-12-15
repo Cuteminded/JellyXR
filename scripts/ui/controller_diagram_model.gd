@@ -6,6 +6,7 @@ const GenericController := preload("res://scripts/vr/generic_controller.gd")
 const COMPONENTS := {
 	"thumbstick": "primary_click", "joystick": "primary_click", "stick": "primary_click",
 	"squeeze": "grip_click", "grip": "grip_click", "view": "view_button",
+	"bumper": "bumper_click", "shoulder": "bumper_click",
 	"dpadup": "dpad_up", "dpaddown": "dpad_down", "dpadleft": "dpad_left", "dpadright": "dpad_right",
 	"dpad": "dpad"
 }

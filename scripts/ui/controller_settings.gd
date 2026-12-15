@@ -30,7 +30,7 @@ func _ready() -> void:
 		var profile_draft := ControllerBindings.new(profile)
 		profile_draft.overrides = controller_profiles[profile].overrides.duplicate()
 		profile_drafts[profile] = profile_draft
-	add_theme_constant_override("separation", 16)
+	add_theme_constant_override("separation", 12)
 	if render_models == null and Engine.has_singleton("OpenXRRenderModelExtension"):
 		render_models = Engine.get_singleton("OpenXRRenderModelExtension")
 	if render_models != null:
@@ -72,7 +72,7 @@ func _update_hands() -> void:
 	_update_hand("left_hand", left, available.get("/user/hand/left", RID()))
 	_update_hand("right_hand", right, available.get("/user/hand/right", RID()))
 	footer.visible = not hand_views.is_empty()
-	hint.text = "Choose a button or its action to change the mapping." if footer.visible else "No controllers detected"
+	hint.visible = hand_views.is_empty()
 	refresh()
 
 func _update_hand(hand: String, profile: String, id: RID) -> void:

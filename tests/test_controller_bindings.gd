@@ -26,6 +26,7 @@ func check(condition: bool, message: String = "Controller binding check failed")
 	push_error(message)
 
 func run_checks() -> void:
+	check_bumper_bindings()
 	var settings := JellyXRSettings.new()
 	var bindings := settings.controller_bindings
 	check(bindings.action_for("left_hand/by_button") == "settings")
@@ -44,6 +45,9 @@ func run_checks() -> void:
 	settings.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE].assign("right_hand/grip_click", "pause")
 	settings.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE].assign("left_hand/dpad_up", "library")
 	settings.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE].assign("left_hand/dpad_right", "forward")
+	var frame_bindings := settings.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE]
+	frame_bindings.assign("left_hand/bumper_click", "back")
+	frame_bindings.assign("right_hand/bumper_click", "forward")
 	var path := "user://controller-bindings-test.cfg"
 	settings.device_id = "controller-test-device"
 	check(settings.save(path) == OK)
@@ -57,6 +61,9 @@ func run_checks() -> void:
 	check(restored.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE].action_for("right_hand/grip_click") == "pause", "Steam Frame shortcuts are saved separately")
 	check(restored.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE].action_for("left_hand/dpad_up") == "library")
 	check(restored.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE].action_for("left_hand/dpad_right") == "forward", "The Steam Frame forward shortcut survives a restart")
+	var restored_frame := restored.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE]
+	check(restored_frame.action_for("left_hand/bumper_click") == "back")
+	check(restored_frame.action_for("right_hand/bumper_click") == "forward")
 	check(JellyXRSettings.new().controller_bindings.action_for("left_hand/by_button") == "settings", "Settings instances do not share overrides")
 	var config := ConfigFile.new()
 	check(config.load(path) == OK)
@@ -97,6 +104,12 @@ func run_checks() -> void:
 	world._controller_button_pressed("dpad_right", &"left_hand")
 	world._controller_button_pressed("by_button", &"left_hand")
 	check(received == ["library", "menu", "forward"], "The native profile dispatches independent D-pad shortcuts")
+	var right_frame_tracker := controller_tracker(&"right_hand", ControllerBindings.STEAM_FRAME_PROFILE)
+	received.clear()
+	world._controller_button_pressed("bumper_click", &"left_hand")
+	world._controller_button_pressed("bumper_click", &"right_hand")
+	check(received == ["back", "forward"], "Each Steam Frame bumper runs its own shortcut")
+	XRServer.remove_tracker(right_frame_tracker)
 	XRServer.remove_tracker(frame_tracker)
 	bindings.overrides.clear()
 	check(settings.save(path) == OK)
@@ -156,12 +169,32 @@ func run_checks() -> void:
 	check(controls.action_buttons["back"].text == "Back 10 seconds")
 	check(controls.action_buttons["forward"].text == "Forward 10 seconds")
 	XRServer.remove_tracker(touch)
+	var left := controller_tracker(&"left_hand", ControllerBindings.STEAM_FRAME_PROFILE)
+	var right := controller_tracker(&"right_hand", ControllerBindings.STEAM_FRAME_PROFILE)
+	for frame in range(5): await process_frame
+	check(controls.hand_views.size() == 2 and not controls.hint.visible)
+	check(not settings_view.scroll.get_v_scroll_bar().visible, "Both Steam Frame controllers and Apply changes fit without scrolling")
+	XRServer.remove_tracker(left)
+	XRServer.remove_tracker(right)
 	app.queue_free()
 	await process_frame
 	await check_diagram_models()
 	await check_steam_frame_models()
 	print("Controller binding checks: ", "PASS" if failures == 0 else "FAIL")
 	quit(0 if failures == 0 else 1)
+
+func check_bumper_bindings() -> void:
+	var action_map := load("res://openxr_action_map.tres") as OpenXRActionMap
+	var profile := action_map.find_interaction_profile(ControllerBindings.STEAM_FRAME_PROFILE)
+	var actions := action_map.find_action_set("godot").get_actions()
+	var paths: Array[String] = []
+	for binding in profile.get_bindings():
+		if binding.action.resource_name != "bumper_click": continue
+		check(binding.action in actions and binding.action.action_type == OpenXRAction.OPENXR_ACTION_BOOL)
+		paths.append(binding.binding_path)
+	for side in ["left", "right"]:
+		check("/user/hand/%s/input/bumper/click" % side in paths, "Missing OpenXR bumper binding for " + side)
+		check(not ControllerBindings.BUTTONS.has(side + "_hand/bumper_click"))
 
 func check_seek_shortcuts(app: Node) -> void:
 	var video: FixtureVideo = app.playback.video
@@ -218,6 +251,7 @@ class FixtureModels extends RefCounted:
 			scene.add_child(button)
 			_add_part(button, "Cap", Vector3(0.002, 0, 0))
 			_add_part(scene, "frame_controller_right_a_button", Vector3(0.01, 0.025, -0.015))
+			_add_part(scene, "frame_controller_right_bumper", Vector3(0, 0, -0.06))
 		else:
 			_add_part(scene, "dpad", Vector3(-0.01, 0.025, -0.03), Vector3(0.025, 0.005, 0.025))
 		_add_part(scene, "thumbstick", Vector3(-0.02, 0.03, 0.01))
@@ -330,13 +364,16 @@ func check_steam_frame_models() -> void:
 	await process_frame
 	await process_frame
 	check(controls.binding_buttons.size() == ControllerBindings.STEAM_FRAME_BUTTONS.size())
-	check_generic(controls.hand_views["left_hand"], 7)
-	check(controls.hand_views["right_hand"].hotspots.size() == 4, "Missing meshes do not remove remappable actions")
+	check_generic(controls.hand_views["left_hand"], 8)
+	check(controls.hand_views["right_hand"].hotspots.size() == 5, "Missing meshes do not remove remappable actions")
+	controls.hand_views["right_hand"].hotspots["right_hand/bumper_click"].pressed.emit()
+	check(controls.selected_key == "right_hand/bumper_click")
+	controls.action_buttons["pause"].pressed.emit()
 	models.path = "/user/hand/left"
 	models.render_model_top_level_path_changed.emit(models.mesh.get_rid())
 	for frame in range(3): await process_frame
 	var view := controls.hand_views["left_hand"]
-	check_generic(controls.hand_views["right_hand"], 6)
+	check_generic(controls.hand_views["right_hand"], 7)
 	check(view.hotspots.size() == 6, "A reassigned render model moves to the correct hand")
 	check(view._point("left_hand/dpad_up").y < view._point("left_hand/dpad_down").y, "The D-pad has separate vertical targets")
 	check(view._point("left_hand/dpad_left").x < view._point("left_hand/dpad_right").x, "The D-pad has separate horizontal targets")
@@ -349,6 +386,7 @@ func check_steam_frame_models() -> void:
 	controls.action_buttons["forward"].pressed.emit()
 	controls.apply_button.pressed.emit()
 	check(settings.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE].action_for("right_hand/x_button") == "forward")
+	check(settings.controller_profiles[ControllerBindings.STEAM_FRAME_PROFILE].action_for("right_hand/bumper_click") == "pause")
 	check(settings.controller_bindings.overrides.is_empty())
 	XRServer.remove_tracker(right)
 	await process_frame

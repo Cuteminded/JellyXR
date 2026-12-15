@@ -38,12 +38,14 @@ const STEAM_FRAME_BUTTONS := {
 	"left_hand/dpad_left": "D-pad left",
 	"left_hand/dpad_right": "D-pad right",
 	"left_hand/view_button": "View button",
+	"left_hand/bumper_click": "Bumper",
 	"left_hand/grip_click": "Grip",
 	"left_hand/primary_click": "Thumbstick click",
 	"right_hand/ax_button": "A button",
 	"right_hand/by_button": "B button",
 	"right_hand/x_button": "X button",
 	"right_hand/y_button": "Y button",
+	"right_hand/bumper_click": "Bumper",
 	"right_hand/grip_click": "Grip",
 	"right_hand/primary_click": "Thumbstick click"
 }
