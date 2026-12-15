@@ -12,7 +12,9 @@ The goal is to support standalone headsets and devices connected to a PC. Suppor
 
 ## Will it be available in a store?
 
-If we think jellyXR is ready for a wider release, then yes. I'd be happy to put in the work to make it available on Steam <del>or the Meta Store</del>.
+Yes!, we plan to make jellyXR available on the Steam Store and we expect to release it late Q2 early Q3 of 2027.
+
+Other stores may be considered in the future depending on demand and feasibility.
 
 ## Documentation
 
