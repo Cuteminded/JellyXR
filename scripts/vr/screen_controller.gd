@@ -84,7 +84,9 @@ func resize() -> void:
 		screen_mounted = fixed_screen
 	var dimensions := Vector2(world.settings.width, world.settings.width / aspect_ratio)
 	if panoramic: dimensions = Vector2(3.6, 3.6 / aspect_ratio)
-	elif fixed_screen: dimensions = world.active_room.video_size(aspect_ratio)
+	elif fixed_screen:
+		dimensions = world.active_room.video_size(aspect_ratio)
+		if world.screen_lighting != null: world.screen_lighting.set_light_source(dimensions)
 	var curvature := 0.0 if fixed_screen or panoramic else world.settings.curvature
 	world.screen.mesh = null if panoramic else Stereo.mesh(dimensions.x, aspect_ratio, curvature)
 	material.set_shader_parameter("stereo", mode != Stereo.Mode.MONO)

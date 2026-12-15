@@ -7,6 +7,9 @@ signal library_requested
 signal playback_action_requested(action: String)
 signal recenter_requested
 signal screen_move_started
+
+const ScreenLighting := preload("res://scripts/vr/screen_lighting.gd")
+
 var settings: JellyXRSettings
 var camera: Camera3D
 var viewport: SubViewport
@@ -18,6 +21,7 @@ var panorama_angle := TAU
 var material: ShaderMaterial
 var rooms: Dictionary[String, ViewingRoom] = {}
 var active_room: ViewingRoom
+var screen_lighting: ScreenLighting
 var room_transform := Transform3D.IDENTITY
 var passthrough := PassthroughEnvironment.new()
 var player_overlay: PlayerOverlay
@@ -227,9 +231,12 @@ func apply_environment() -> void:
 	var selected := settings.environment if settings.has_fixed_screen() and not immersive_video else ""
 	if active_room != null:
 		if rooms.get(selected) == active_room: return
+		if screen_lighting != null: screen_lighting.stop()
 		active_room.hide()
 		active_room = null
-	if selected.is_empty(): return
+	if selected.is_empty():
+		_disable_screen_lighting()
+		return
 	if not rooms.has(selected):
 		var room := ViewingRoom.create(selected)
 		add_child(room)
@@ -242,7 +249,39 @@ func apply_environment() -> void:
 	screen.global_transform = active_room.projection_transform()
 
 func apply_room_lighting() -> void:
-	if active_room != null: active_room.set_lighting(remap(settings.room_lighting, 0.0, 100.0, 0.1, 1.0))
+	if active_room == null: return
+	active_room.set_lighting(remap(settings.room_lighting, 0.0, 100.0, 0.1, 1.0))
+	if settings.screen_lighting == 0.0:
+		_disable_screen_lighting()
+		return
+	if not get_tree().process_frame.is_connected(_update_screen_lighting):
+		get_tree().process_frame.connect(_update_screen_lighting)
+	if screen_lighting != null: screen_lighting.set_strength(settings.screen_lighting / 100.0)
+
+func _disable_screen_lighting() -> void:
+	if get_tree().process_frame.is_connected(_update_screen_lighting):
+		get_tree().process_frame.disconnect(_update_screen_lighting)
+	if screen_lighting == null: return
+	screen_lighting.stop()
+	screen_lighting.queue_free()
+	screen_lighting = null
+
+func _update_screen_lighting() -> void:
+	if not _has_video_frame():
+		if screen_lighting != null: screen_lighting.stop()
+		return
+	if screen_lighting == null:
+		screen_lighting = ScreenLighting.new(material)
+		add_child(screen_lighting)
+	if screen_lighting.room != active_room:
+		var size := screen.mesh.get_aabb().size
+		screen_lighting.start(active_room, Vector2(size.x, size.y), settings.screen_lighting / 100.0)
+	screen_lighting.update_colours(get_process_delta_time())
+
+func _has_video_frame() -> bool:
+	if not screen.is_visible_in_tree() or screen.mesh == null or screen.material_override != material: return false
+	if OS.has_feature("android"): return material.get_shader_parameter("video_ready") == true
+	return material.get_shader_parameter("video_texture") != null
 
 func set_panoramic(enabled: bool, horizontal_angle: float = TAU) -> void:
 	panoramic = enabled

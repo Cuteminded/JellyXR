@@ -38,6 +38,7 @@ var sort_order_choices: HBoxContainer
 var environment_choices: VBoxContainer
 var environment_buttons: Dictionary = {}
 var room_lighting_slider: HSlider
+var screen_lighting_slider: HSlider
 var follow_switch: CheckButton
 var hardware_labels: Dictionary = {}
 var video_backend: VideoBackend
@@ -521,6 +522,8 @@ func _build_environment(parent: VBoxContainer) -> void:
 			choice.tooltip_text = descriptions[value]
 	_build_follow_switch(adjustable)
 	room_lighting_slider = _slider(["Room lights", "room_lighting", 0, 100, "%"], fixed, room_lighting_changed, 5.0)
+	screen_lighting_slider = _slider(["Screen lighting", "screen_lighting", 0, 100, "%"], fixed, room_lighting_changed, 5.0)
+	_hint("Let video colours light up the room. Set to 0% to turn this effect off.", fixed)
 
 func _passthrough_description() -> String:
 	if passthrough_supported:

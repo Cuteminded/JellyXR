@@ -44,6 +44,7 @@ func run_checks() -> void:
 	var migrated := JellyXRSettings.new()
 	migrated.load_settings(legacy_path)
 	check(migrated.room_lighting == 100.0, "Existing settings preserve full room lighting.")
+	check(migrated.screen_lighting == 0.0, "Screen lighting defaults to off when no value was saved.")
 	check(is_equal_approx(migrated.height, 0.0) and is_equal_approx(migrated.screen_height_offset(), -0.2), "Existing lowered screen positions become zero without moving the screen")
 	migrated.save(legacy_path)
 	var reloaded := JellyXRSettings.new()
@@ -55,6 +56,7 @@ func run_checks() -> void:
 	settings.set_library_preferences("library-id", {"stereo": Stereo.Mode.FULL_SBS, "projection": VideoProjection.Mode.EQUIRECTANGULAR_180, "hidden": true})
 	settings.environment = "Passthrough"
 	settings.room_lighting = 0.0
+	settings.screen_lighting = 35.0
 	check(not settings.follow_screen, "Screen following is off by default.")
 	settings.follow_screen = true
 	settings.playback_mode = "original"
@@ -69,6 +71,7 @@ func run_checks() -> void:
 	check(restored.library_preferences("other-id") == JellyXRSettings.LIBRARY_DEFAULTS, "Each library has independent defaults.")
 	check(restored.environment == "Passthrough", "Passthrough preference survives a restart.")
 	check(restored.room_lighting == 0.0, "Room lights stay at minimum across restarts.")
+	check(restored.screen_lighting == 35.0, "Screen lighting is saved independently.")
 	check(restored.follow_screen, "Screen following survives a restart.")
 	check(restored.playback_mode == "original", "Playback preference survives a restart.")
 	check(restored.transcode_resolution == 1440, "The 2K transcoding preference survives a restart.")
@@ -79,6 +82,7 @@ func run_checks() -> void:
 	config.set_value("library", "sort_order", "Invalid")
 	config.set_value("screen", "environment", "Invalid")
 	config.set_value("screen", "room_lighting", 150)
+	config.set_value("screen", "screen_lighting", -10)
 	config.set_value("playback", "mode", "Invalid")
 	config.set_value("playback", "transcode_resolution", 999)
 	config.set_value("playback", "transcode_max_fps", 999)
@@ -87,6 +91,7 @@ func run_checks() -> void:
 	check(restored.library_sort_by == "SortName" and restored.library_sort_order == "Ascending", "Invalid sorting preferences use safe defaults.")
 	check(restored.environment == "Void", "Invalid environments fall back to Void.")
 	check(restored.room_lighting == 100.0, "Room lighting cannot exceed full brightness.")
+	check(restored.screen_lighting == 0.0, "Screen lighting cannot be negative.")
 	check(restored.playback_mode == "auto", "Invalid playback preferences fall back to Automatic.")
 	check(restored.transcode_resolution == 1080, "Invalid conversion resolutions fall back to 1080p.")
 	check(restored.transcode_max_fps == 30, "Invalid frame rate limits fall back to 30 fps.")
@@ -206,6 +211,13 @@ func run_checks() -> void:
 	check(fixture.saves == saves_before_drag + 1 and changes.size() == screen_changes, "Room lighting saves once without moving the screen.")
 	lighting.adjust_horizontal(1.0)
 	check(fixture.room_lighting == 5 and fixture.saves == saves_before_drag + 2, "The joystick can raise the lights from minimum.")
+	var spill := view.screen_lighting_slider
+	spill.drag_started.emit()
+	spill.value = 100
+	spill.value = 0
+	check(fixture.screen_lighting == 0 and fixture.room_lighting == 5, "Disabling screen lighting leaves the room lights unchanged.")
+	spill.drag_ended.emit(true)
+	check(fixture.saves == saves_before_drag + 3 and changes.size() == screen_changes, "Screen lighting saves once without moving the screen.")
 	var saved := JellyXRSettings.new()
 	saved.device_id = "test-device"
 	saved.environment = "Theatre"

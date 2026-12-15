@@ -141,7 +141,7 @@ Open **Settings > Environment** and choose:
 
 If your device does not support Passthrough, you cannot select it. In rooms with a fixed screen, black bars keep the picture from looking stretched.
 
-Use **Room lights** to dim Theatre, Cinema, and Living Room.
+Use **Room lights** to dim Theatre, Cinema, and Living Room. **Screen lighting** controls how much the colours in the video light up nearby surfaces. Set it to 0% to turn the effect off. Both settings apply to all three rooms.
 
 ## Watch a 3D video
 
