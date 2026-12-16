@@ -15,8 +15,8 @@ var busy := false
 func capture(library: LibraryView, selected: Dictionary) -> void:
 	items.clear()
 	if library.grid:
-		for card in library.grid.get_children():
-			if card.item.get("Type", "") == "Photo": items.append(card.item)
+		for item in library.grid.items:
+			if item.get("Type", "") == "Photo": items.append(item)
 	index = items.find(selected)
 	if index < 0:
 		items = [selected]

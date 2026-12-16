@@ -1,5 +1,9 @@
 extends SceneTree
 
+class PausedArtwork extends ArtworkLoader:
+	func _drain() -> void:
+		pass
+
 class FixtureApi extends JellyfinClient:
 	var calls: Array = []
 	var fail_next := false
@@ -58,9 +62,9 @@ func run_checks() -> void:
 	await settle()
 	check(api.calls == [["", 0], ["", 24]], "Approaching the bottom must request the next page exactly once.")
 	check(library.offset == 48, "The next page must append its titles.")
-	check(library.grid.get_child_count() == 48, "All pages must append to the same poster grid.")
-	var previous_card: Control = library.grid.get_child(23)
-	var next_card: Control = library.grid.get_child(24)
+	check(library.grid.items.size() == 48, "All pages must append to the same poster grid.")
+	var previous_card := find_card(library, "23")
+	var next_card := find_card(library, "24")
 	check(is_equal_approx(previous_card.position.y, next_card.position.y), "The next page must fill the empty slot in the previous page's last row.")
 	api.fail_next = true
 	bar.value = bar.max_value - bar.page
@@ -78,7 +82,7 @@ func run_checks() -> void:
 	library.refresh("new")
 	await settle()
 	check(library.search == "new" and library.offset == 24, "Search must discard stale responses and reset pagination.")
-	check(library.grid.get_child_count() == 24, "Search must replace the old poster grid.")
+	check(library.grid.items.size() == 24, "Search must replace the old poster grid.")
 	check(bar.value == 0, "Search must reset the scroll position.")
 	api.empty_next = true
 	bar.value = bar.max_value - bar.page
@@ -117,5 +121,78 @@ func run_checks() -> void:
 		check(path.begins_with("/Items?") and "IsFavorite=true" in path and "SearchTerm=Saved%20movie" in path, "Favourites search uses Jellyfin's favourite filter and search term.")
 		check("ParentId=" not in path, "Favourites span all libraries.")
 	check(library.grid.get_child_count() == 1 and library.grid.get_child(0).item.Id == "saved", "Favourites render in the library grid.")
+	await check_large_grid(library, api)
 	print("Library pagination failures: ", failures)
 	quit(1 if failures else 0)
+
+func find_card(library: LibraryView, id: String) -> MediaCard:
+	for card in library.grid.get_children():
+		if card.item.Id == id: return card
+	return null
+
+func check_large_grid(library: LibraryView, api: FixtureApi) -> void:
+	library.favourites_only = false
+	library.library_id = "movies"
+	library.artwork = PausedArtwork.new()
+	library.artwork.api = api
+	library.add_child(library.artwork)
+	api.total = 1000
+	api.batch_size = 500
+	var messages := []
+	library.status.connect(func(message: String): messages.append(message))
+	var selected := []
+	library.selected.connect(func(item: Dictionary): selected.append(item.Id))
+	library.refresh()
+	await settle()
+	var bar := library.scroll.get_v_scroll_bar()
+	var cards := library.grid.get_children()
+	check(cards.size() == 25, "A five-column viewport uses five rows including the buffer.")
+	check(cards[0].size == Vector2(MediaCard.CARD_WIDTH, MediaCard.CARD_HEIGHT), "Manually placed buttons retain their full hit area.")
+	var initial_height := bar.max_value
+	await check_fast_scroll(library)
+	bar.value = initial_height - bar.page
+	await settle()
+	check(messages.back() == "1000 titles loaded", "Status counts all pages, including offscreen titles.")
+	check(bar.max_value > initial_height and find_card(library, "499") != null, "Appending a page extends the scrollbar without moving the visible titles.")
+	bar.value = bar.max_value - bar.page
+	await settle()
+	check(library.grid.get_child_count() == cards.size(), "Loading more pages keeps the same number of cards.")
+	check(library.grid.get_children().all(func(card): return card in cards), "A long jump reuses existing buttons.")
+	var last := find_card(library, "999")
+	check(last != null and last.title.text == "Movie 999", "Scrolling to the bottom binds the last title.")
+	last.pressed.emit()
+	check(selected == ["999"], "A recycled card selects its current item exactly once.")
+	var saved := library.save_navigation_state()
+	bar.value = 0
+	await settle()
+	check(find_card(library, "0") != null and find_card(library, "999") == null, "Scrolling back restores the first row.")
+	library.refresh("", saved.movies)
+	await settle()
+	check(library.scroll.scroll_vertical == saved.movies.scroll and find_card(library, "999") != null, "Returning restores the last loaded page and its cards.")
+	library.size.x = 760
+	await settle()
+	check(library.grid.get_child_count() <= 15 and bar.max_value > initial_height * 3, "Narrowing the viewport reflows all titles and shrinks the pool.")
+	bar.value = bar.max_value - bar.page
+	await settle()
+	check(find_card(library, "999") != null, "A partial final row stays reachable after resizing.")
+	for index in [0, 500, 999]: library.grid.items[index].Type = "Photo"
+	var photos := PhotoSequence.new()
+	photos.capture(library, library.grid.items[999])
+	check(photos.items.size() == 3 and photos.index == 2, "Photo navigation includes titles scrolled out of the grid.")
+
+func check_fast_scroll(library: LibraryView) -> void:
+	var card := find_card(library, "0")
+	card.poster.texture = ImageTexture.create_from_image(Image.create_empty(8, 8, false, Image.FORMAT_RGBA8))
+	var old_texture: WeakRef = weakref(card.poster.texture)
+	var row_height := int(find_card(library, "5").position.y)
+	for item in library.grid.items: item.ImageTags = {"Primary": item.Id}
+	for row in range(1, 81):
+		library.scroll.scroll_vertical = int(library.grid.position.y) + row * row_height
+	await settle()
+	check(old_texture.get_ref() == null, "Recycling releases the last card reference to an evicted texture.")
+	check(library.artwork.queue.size() == library.grid.get_child_count(), "Rapid scrolling keeps just one queued poster per live button.")
+	var visible := find_card(library, "400")
+	check(visible != null and visible.get_global_rect().intersects(library.scroll.get_global_rect()), "Grid positioning accounts for the hero and heading.")
+	library.scroll.scroll_vertical += row_height
+	await settle()
+	check(find_card(library, "400") == visible, "The buffer keeps overlapping cards bound to the same item.")

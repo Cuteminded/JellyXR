@@ -68,6 +68,7 @@ func run_checks() -> void:
 	check(last_request.begins_with("GET /jellyfin/Users/fixture-user/Images/Primary?"), "The profile photo request targets the signed-in user")
 	check('Token="fixture-token"' in last_request, "The profile photo request is authenticated")
 	check(avatar.texture != null and avatar.texture.get_width() == 8, "The profile photo loads as a texture")
+	await check_recycled_artwork(artwork)
 	image_payload.clear()
 	artwork.queue_free()
 	avatar.queue_free()
@@ -145,6 +146,24 @@ func run_checks() -> void:
 	server.stop()
 	print("HTTP integration checks: %s" % ("PASS" if failures == 0 else "%d FAILED" % failures))
 	quit(1 if failures else 0)
+
+func check_recycled_artwork(artwork: ArtworkLoader) -> void:
+	var card := MediaCard.new()
+	card.artwork = artwork
+	card.item = {"Id": "old", "Name": "Old series", "Type": "Series", "ImageTags": {"Primary": "old"}, "UserData": {"Played": true, "PlayedPercentage": 35}}
+	root.add_child(card)
+	check(artwork.active == 1 and card.watched_badge.visible and card.progress.visible, "The first poster is loading for a watched series")
+	card.set_item({"Id": "folder", "Type": "Folder", "Name": "Trips"})
+	var deadline := Time.get_ticks_msec() + 2000
+	while artwork.active > 0 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(artwork.active == 0 and "/Items/old/Images/Primary" in last_request, "The original poster response arrived after recycling")
+	check(card.poster.texture == null and card.folder_icon.visible, "A late response cannot overwrite a folder icon")
+	check(not card.watched_badge.visible and not card.progress.visible and not card.subtitle.visible, "Recycling clears watched and resume indicators")
+	card.set_item({"Id": "photo", "Type": "Photo", "Name": "View"})
+	check(card.accessibility_name == "View" and not card.folder_icon.visible, "A photo clears the previous folder state")
+	check(card.poster.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED, "Recycled photos keep the full image")
+	card.free()
 
 func check_playback_reports(api: JellyfinClient) -> void:
 	var session := PlaybackSession.new()

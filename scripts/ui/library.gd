@@ -5,6 +5,9 @@ signal selected(item: Dictionary)
 signal folder_changed(path: Array)
 signal status(message: String)
 signal loading_changed(loading: bool)
+
+const LibraryGrid = preload("res://scripts/ui/library_grid.gd")
+
 var api: JellyfinClient
 var library_id := ""
 var library_name := "Home"
@@ -26,7 +29,7 @@ var generation := 0
 var busy := false
 var has_more := false
 var scroll: ScrollContainer
-var grid: HFlowContainer
+var grid: LibraryGrid
 var navigation_states: Dictionary = {}
 var restore_scroll := -1
 var restore_count := 0
@@ -139,7 +142,7 @@ func refresh(term: String = "", saved: Dictionary = {}) -> void:
 		if current != generation: return
 		if resume.ok and not resume.data.get("Items", []).is_empty():
 			Widgets.label("Continue watching", content, 28)
-			_cards(resume.data.Items, true)
+			_continue_watching(resume.data.Items)
 	busy = false
 	await _more(current)
 
@@ -160,19 +163,8 @@ func _more(current: int) -> void:
 			_more(current))
 		return
 	var items: Array = result.data.get("Items", [])
-	if offset == 0:
-		if show_hero and not favourites_only and not folder_mode and not collection_mode and search.is_empty() and items.any(func(item: Dictionary): return item.get("Type", "") != "Photo"):
-			var hero := LibraryHero.new()
-			hero.item = _choose_hero(items.filter(func(item: Dictionary): return item.get("Type", "") != "Photo"))
-			hero.artwork = artwork
-			hero.chosen.connect(_chosen)
-			content.add_child(hero)
-			content.move_child(hero, 0)
-		var title := "Recently Added" if library_id.is_empty() else folder_name()
-		if collection_mode: title = ""
-		if not search.is_empty(): title = "Search results"
-		if not title.is_empty(): Widgets.label(title, content, 28)
-	_cards(items)
+	if offset == 0: _start_grid(items)
+	grid.append_items(items)
 	if offset == 0 and restore_scroll < 0: loading_changed.emit(false)
 	offset = int(result.data.get("NextStartIndex", offset + items.size()))
 	var noun := "items" if folder_mode or collection_mode else "titles"
@@ -180,7 +172,7 @@ func _more(current: int) -> void:
 	var empty := "No favourites yet." if favourites_only and search.is_empty() else "No matching %s." % noun
 	if collection_mode and search.is_empty():
 		empty = "No collections yet." if folder_path.is_empty() else "No supported items in this collection."
-	var loaded_count := grid.get_child_count()
+	var loaded_count := grid.items.size()
 	status.emit("%d %s loaded" % [loaded_count, noun] if loaded_count > 0 else empty)
 	has_more = not items.is_empty() and offset < int(result.data.get("TotalRecordCount", offset))
 	await get_tree().process_frame
@@ -199,6 +191,26 @@ func _more(current: int) -> void:
 		restore_count = 0
 	busy = false
 	_check_more.call_deferred()
+
+func _start_grid(items: Array) -> void:
+	if show_hero and not favourites_only and not folder_mode and not collection_mode and search.is_empty():
+		var candidates := items.filter(func(item: Dictionary): return item.get("Type", "") != "Photo")
+		if not candidates.is_empty():
+			var hero := LibraryHero.new()
+			hero.item = _choose_hero(candidates)
+			hero.artwork = artwork
+			hero.chosen.connect(_chosen)
+			content.add_child(hero)
+			content.move_child(hero, 0)
+	var title := "Recently Added" if library_id.is_empty() else folder_name()
+	if collection_mode: title = ""
+	if not search.is_empty(): title = "Search results"
+	if not title.is_empty(): Widgets.label(title, content, 28)
+	grid = LibraryGrid.new()
+	grid.scroll = scroll
+	grid.artwork = artwork
+	grid.chosen.connect(_chosen)
+	content.add_child(grid)
 
 func _fetch_page() -> Dictionary:
 	if favourites_only: return await api.favourites(search, offset)
@@ -223,23 +235,14 @@ func _check_more() -> void:
 	if remaining <= LOAD_AHEAD_PIXELS:
 		_more(generation)
 
-func _cards(items: Array, horizontal: bool = false) -> void:
-	var holder: Container
-	if horizontal:
-		var row_scroll := ScrollContainer.new()
-		row_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		row_scroll.custom_minimum_size.y = MediaCard.CARD_HEIGHT
-		content.add_child(row_scroll)
-		holder = HBoxContainer.new()
-		holder.add_theme_constant_override("separation", 18)
-		row_scroll.add_child(holder)
-	else:
-		if grid == null:
-			grid = HFlowContainer.new()
-			grid.add_theme_constant_override("h_separation", 18)
-			grid.add_theme_constant_override("v_separation", 18)
-			content.add_child(grid)
-		holder = grid
+func _continue_watching(items: Array) -> void:
+	var row_scroll := ScrollContainer.new()
+	row_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	row_scroll.custom_minimum_size.y = MediaCard.CARD_HEIGHT
+	content.add_child(row_scroll)
+	var holder := HBoxContainer.new()
+	holder.add_theme_constant_override("separation", 18)
+	row_scroll.add_child(holder)
 	for item in items:
 		var card := MediaCard.new()
 		card.item = item
