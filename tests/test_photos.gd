@@ -1,8 +1,15 @@
 extends SceneTree
 
 class FixtureView extends PhotoView:
+	signal decoded
+
 	func _load() -> void:
 		pass
+
+	func _decoded(image: Image) -> void:
+		assert(OS.get_thread_caller_id() == OS.get_main_thread_id())
+		super._decoded(image)
+		decoded.emit()
 
 class SequenceApi extends JellyfinClient:
 	var calls: Array = []
@@ -67,13 +74,22 @@ func run_checks() -> void:
 	var image := Image.create(40, 80, false, Image.FORMAT_RGB8)
 	image.fill(Color.RED)
 	view._loaded(HTTPRequest.RESULT_SUCCESS, 200, [], image.save_jpg_to_buffer())
+	assert(textures.is_empty(), "Receiving the response does not synchronously produce a texture")
+	await view.decoded
 	assert(textures[0].get_size() == Vector2(40, 80))
 	assert(errors.is_empty())
 	view._loaded(HTTPRequest.RESULT_SUCCESS, 403, [], [])
 	assert("403" in errors[0])
 	view._loaded(HTTPRequest.RESULT_CANT_CONNECT, 0, [], [])
 	assert(errors.size() == 2)
-	view.free()
+	view._loaded(HTTPRequest.RESULT_SUCCESS, 200, [], "invalid photo".to_utf8_buffer())
+	await view.decoded
+	assert(errors.size() == 3 and "unreadable" in errors.back())
+	view._loaded(HTTPRequest.RESULT_SUCCESS, 200, [], image.save_jpg_to_buffer())
+	root.remove_child(view)
+	await view.decoded
+	assert(textures.size() == 1 and errors.size() == 3, "Closing during decoding discards the result")
+	view.queue_free()
 	assert(PhotoView.detected_stereo_mode({"Name": "Holiday.SBS.jpg"}) == Stereo.Mode.FULL_SBS)
 	assert(PhotoView.detected_stereo_mode({"Name": "Holiday.HSBS.jpg"}) == Stereo.Mode.HALF_SBS)
 	assert(PhotoView.detected_stereo_mode({"Name": "Holiday.TB.jpg"}) == Stereo.Mode.TOP_BOTTOM)

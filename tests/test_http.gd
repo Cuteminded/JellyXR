@@ -7,6 +7,7 @@ var payload := "{}"
 var image_payload := PackedByteArray()
 var code := 200
 var last_request := ""
+var request_count := 0
 var queued_payloads: Array[String] = []
 var failures := 0
 
@@ -33,6 +34,7 @@ func _process(_delta: float) -> bool:
 			content_length = int(line.split(":")[1].strip_edges())
 	if incoming.substr(end + 4).to_utf8_buffer().size() < content_length: return false
 	last_request = incoming
+	request_count += 1
 	if not queued_payloads.is_empty(): payload = queued_payloads.pop_front()
 	var body := payload.to_utf8_buffer() if image_payload.is_empty() else image_payload
 	var content_type := "application/json" if image_payload.is_empty() else "image/png"
@@ -62,12 +64,12 @@ func run_checks() -> void:
 	photo.fill(Color.CORNFLOWER_BLUE)
 	image_payload = photo.save_png_to_buffer()
 	artwork.fetch_profile(avatar)
-	var deadline := Time.get_ticks_msec() + 2000
-	while artwork.active > 0 and Time.get_ticks_msec() < deadline:
-		await process_frame
+	await wait_for_artwork(artwork)
 	check(last_request.begins_with("GET /jellyfin/Users/fixture-user/Images/Primary?"), "The profile photo request targets the signed-in user")
 	check('Token="fixture-token"' in last_request, "The profile photo request is authenticated")
 	check(avatar.texture != null and avatar.texture.get_width() == 8, "The profile photo loads as a texture")
+	await check_shared_artwork(artwork, avatar.texture)
+	await check_abandoned_decode(artwork)
 	await check_recycled_artwork(artwork)
 	image_payload.clear()
 	artwork.queue_free()
@@ -147,6 +149,61 @@ func run_checks() -> void:
 	print("HTTP integration checks: %s" % ("PASS" if failures == 0 else "%d FAILED" % failures))
 	quit(1 if failures else 0)
 
+func wait_for_artwork(artwork: ArtworkLoader) -> void:
+	var deadline := Time.get_ticks_msec() + 2000
+	while artwork.active > 0 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(artwork.active == 0, "Artwork requests finish within the timeout")
+
+func check_shared_artwork(artwork: ArtworkLoader, avatar: Texture2D) -> void:
+	var item := {"Id": "shared", "ImageTags": {"Primary": "first"}}
+	var first := TextureRect.new()
+	var second := TextureRect.new()
+	var late := TextureRect.new()
+	var recycled := TextureRect.new()
+	var before := request_count
+	image_payload = Image.create_empty(12, 16, false, Image.FORMAT_RGB8).save_webp_to_buffer()
+	artwork.fetch(first, item)
+	artwork.fetch(second, item)
+	artwork.fetch(recycled, item)
+	check(artwork.active == 1 and artwork.queue.is_empty(), "Matching URLs use one download slot")
+	var request: HTTPRequest = artwork.get_child(-1)
+	await request.request_completed
+	check(artwork.active == 1 and first.texture == null, "Artwork stays pending during decoding")
+	artwork.fetch_profile(recycled)
+	artwork.clear(second)
+	artwork.fetch(late, item)
+	await wait_for_artwork(artwork)
+	check(first.texture != null and first.texture.get_size() == Vector2(12, 16), "WebP artwork decodes to its original size")
+	check(late.texture == first.texture and second.texture == null, "Late subscribers share the texture and cleared targets stay empty")
+	check(recycled.texture == avatar, "A poster finishing decoding cannot overwrite a cached replacement")
+	artwork.fetch(second, item)
+	check(second.texture == first.texture and request_count == before + 1 and artwork.active == 0, "The shared texture is cached after one GET")
+	artwork.clear(first)
+	artwork.clear(second)
+	item.ImageTags.Primary = "updated"
+	code = 503
+	artwork.fetch(first, item)
+	artwork.fetch(second, item)
+	await wait_for_artwork(artwork)
+	check(first.texture == null and second.texture == null, "Failed shared requests leave all targets empty")
+	code = 200
+	artwork.fetch(first, item)
+	artwork.fetch(second, item)
+	await wait_for_artwork(artwork)
+	check(first.texture != null and first.texture == second.texture and request_count == before + 3, "A failed URL can be retried once for both targets")
+	for target in [first, second, late, recycled]: target.free()
+
+func check_abandoned_decode(artwork: ArtworkLoader) -> void:
+	var item := {"Id": "abandoned", "ImageTags": {"Primary": "old"}}
+	var target := TextureRect.new()
+	artwork.fetch(target, item)
+	var request: HTTPRequest = artwork.get_child(-1)
+	await request.request_completed
+	target.free()
+	await wait_for_artwork(artwork)
+	check(not artwork.cache.has(artwork.api.image_url(item)), "A decode with no surviving targets skips texture creation")
+
 func check_recycled_artwork(artwork: ArtworkLoader) -> void:
 	var card := MediaCard.new()
 	card.artwork = artwork
@@ -154,9 +211,7 @@ func check_recycled_artwork(artwork: ArtworkLoader) -> void:
 	root.add_child(card)
 	check(artwork.active == 1 and card.watched_badge.visible and card.progress.visible, "The first poster is loading for a watched series")
 	card.set_item({"Id": "folder", "Type": "Folder", "Name": "Trips"})
-	var deadline := Time.get_ticks_msec() + 2000
-	while artwork.active > 0 and Time.get_ticks_msec() < deadline:
-		await process_frame
+	await wait_for_artwork(artwork)
 	check(artwork.active == 0 and "/Items/old/Images/Primary" in last_request, "The original poster response arrived after recycling")
 	check(card.poster.texture == null and card.folder_icon.visible, "A late response cannot overwrite a folder icon")
 	check(not card.watched_badge.visible and not card.progress.visible and not card.subtitle.visible, "Recycling clears watched and resume indicators")

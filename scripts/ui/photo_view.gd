@@ -3,6 +3,9 @@ extends Node
 
 signal photo_ready(texture: Texture2D)
 signal failed(message: String)
+
+const ImageDecoder = preload("res://scripts/ui/image_decoder.gd")
+
 var api: JellyfinClient
 var item: Dictionary
 var request: HTTPRequest
@@ -35,8 +38,11 @@ func _loaded(result: int, code: int, _headers: PackedStringArray, body: PackedBy
 	if code != 200:
 		_failed("Could not load the photo. Server returned HTTP %d." % code)
 		return
-	var image := Image.new()
-	if image.load_jpg_from_buffer(body) != OK:
+	ImageDecoder.decode(get_tree(), body, _decoded)
+
+func _decoded(image: Image) -> void:
+	if not is_inside_tree() or is_queued_for_deletion(): return
+	if image == null:
 		_failed("The server returned an unreadable photo.")
 		return
 	photo_ready.emit(ImageTexture.create_from_image(image))

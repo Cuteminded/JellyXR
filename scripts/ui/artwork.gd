@@ -1,17 +1,26 @@
 class_name ArtworkLoader
 extends Node
 
+const ImageDecoder = preload("res://scripts/ui/image_decoder.gd")
+
 var api: JellyfinClient
-var queue: Array[int] = []
-var _requests: Dictionary[int, Dictionary] = {}
+var queue: Array[String] = []
+var _urls: Dictionary[int, String] = {}
+var _targets: Dictionary[String, Dictionary] = {}
 var active := 0
 var cache: Dictionary = {}
 var order: Array[String] = []
 
 func clear(target: TextureRect) -> void:
-	target.texture = null
 	var id := target.get_instance_id()
-	if _requests.erase(id): queue.erase(id)
+	if _urls.has(id):
+		var url := _urls[id]
+		_urls.erase(id)
+		_targets[url].erase(id)
+		if _targets[url].is_empty() and url in queue:
+			queue.erase(url)
+			_targets.erase(url)
+	target.texture = null
 
 func fetch(target: TextureRect, item: Dictionary, backdrop: bool = false) -> void:
 	var tags: Dictionary = item.get("ImageTags", {}) if item.get("ImageTags") else {}
@@ -32,52 +41,67 @@ func fetch_person(target: TextureRect, person: Dictionary) -> void:
 
 func _fetch_url(target: TextureRect, url: String) -> void:
 	var id := target.get_instance_id()
-	if _requests.has(id): clear(target)
+	if _urls.get(id) == url: return
+	if _urls.has(id): clear(target)
 	if cache.has(url):
 		target.texture = cache[url]
 		return
-	_requests[id] = {"target": weakref(target), "url": url}
-	queue.append(id)
+	_urls[id] = url
+	if not _targets.has(url):
+		_targets[url] = {}
+		queue.append(url)
+	_targets[url][id] = weakref(target)
 	_drain()
 
 func _drain() -> void:
 	while active < 4 and not queue.is_empty():
-		var id: int = queue.pop_front()
-		var job := _requests[id]
-		if not is_instance_valid(job.target.get_ref()):
-			_requests.erase(id)
+		var url: String = queue.pop_front()
+		if not _has_live_targets(url):
+			_targets.erase(url)
 			continue
 		active += 1
-		_load(id, job)
+		_load(url)
 
-func _load(id: int, job: Dictionary) -> void:
+func _has_live_targets(url: String) -> bool:
+	var targets := _targets[url]
+	for id in targets.keys():
+		var target: TextureRect = targets[id].get_ref()
+		if target == null or target.is_queued_for_deletion():
+			targets.erase(id)
+			_urls.erase(id)
+	return not targets.is_empty()
+
+func _load(url: String) -> void:
 	var request := HTTPRequest.new()
 	request.timeout = 12
 	add_child(request)
 	var response: Array = []
-	if request.request(job.url, ["Authorization: " + api.authorization()]) == OK:
+	if request.request(url, ["Authorization: " + api.authorization()]) == OK:
 		response = await request.request_completed
 	request.queue_free()
-	if is_same(_requests.get(id), job):
-		_requests.erase(id)
-		_apply(job, response)
+	if response.is_empty() or response[0] != HTTPRequest.RESULT_SUCCESS or response[1] != 200 or not _has_live_targets(url):
+		_finish(null, url)
+		return
+	ImageDecoder.decode(get_tree(), response[3], _finish.bind(url))
+
+func _finish(image: Image, url: String) -> void:
+	if not is_inside_tree() or is_queued_for_deletion(): return
+	var texture: ImageTexture
+	var targets := _targets[url]
+	for id in targets.keys():
+		if _urls.get(id) != url: continue
+		_urls.erase(id)
+		var target: TextureRect = targets[id].get_ref()
+		if image == null or target == null or target.is_queued_for_deletion(): continue
+		if texture == null: texture = _cache_texture(url, image)
+		target.texture = texture
+	_targets.erase(url)
 	active -= 1
 	_drain()
 
-func _apply(job: Dictionary, response: Array) -> void:
-	var target: TextureRect = job.target.get_ref()
-	if not is_instance_valid(target) or response.is_empty(): return
-	if response[0] != HTTPRequest.RESULT_SUCCESS or response[1] != 200: return
-	var data: PackedByteArray = response[3]
-	if data.size() < 12: return
-	var image := Image.new()
-	var error := ERR_FILE_UNRECOGNIZED
-	if data[0] == 0xff and data[1] == 0xd8: error = image.load_jpg_from_buffer(data)
-	elif data.slice(0, 8) == PackedByteArray([137, 80, 78, 71, 13, 10, 26, 10]): error = image.load_png_from_buffer(data)
-	elif data.slice(8, 12).get_string_from_ascii() == "WEBP": error = image.load_webp_from_buffer(data)
-	if error != OK: return
+func _cache_texture(url: String, image: Image) -> ImageTexture:
 	var texture := ImageTexture.create_from_image(image)
-	cache[job.url] = texture
-	order.append(job.url)
+	cache[url] = texture
+	order.append(url)
 	if order.size() > 48: cache.erase(order.pop_front())
-	target.texture = texture
+	return texture

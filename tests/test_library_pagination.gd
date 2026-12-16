@@ -194,6 +194,12 @@ func check_fast_scroll(library: LibraryView) -> void:
 	check(library.artwork.queue.size() == library.grid.get_child_count(), "Rapid scrolling keeps just one queued poster per live button.")
 	var visible := find_card(library, "400")
 	check(visible != null and visible.get_global_rect().intersects(library.scroll.get_global_rect()), "Grid positioning accounts for the hero and heading.")
+	var duplicate := TextureRect.new()
+	library.artwork.fetch(duplicate, visible.item)
+	check(library.artwork.queue.size() == library.grid.get_child_count(), "Matching posters share a queued request.")
+	library.artwork.clear(duplicate)
+	check(library.api.image_url(visible.item) in library.artwork.queue, "Clearing one copy keeps the visible poster queued.")
+	duplicate.free()
 	library.scroll.scroll_vertical += row_height
 	await settle()
 	check(find_card(library, "400") == visible, "The buffer keeps overlapping cards bound to the same item.")
