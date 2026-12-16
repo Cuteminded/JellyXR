@@ -110,18 +110,24 @@ func _build_controls(parent: Control) -> void:
 	_add_control("Forward 10 seconds", "forward", "forward_10", row)
 	controls_spacer = row.add_spacer(false)
 	_add_control("Library", "library", "video_library", row)
-	for entry in [["Audio", "audio", "volume_up"], ["Subtitles", "subtitles", "subtitles"], ["Screen mode", "screen_mode", "tv"], ["Statistics for nerds", "statistics", "statistics"]]:
-		var button := _add_control(entry[0], entry[1], entry[2], row)
-		button.toggle_mode = true
-		PlayerQuickAccess.style_button(button, false)
-		button.pressed.connect(func(): toggle_menu(entry[1]))
-		submenu_buttons[entry[1]] = button
-		if entry[1] != "screen_mode": video_controls.append(button)
+	video_controls.append(_add_submenu("Audio", "audio", "volume_up"))
+	video_controls.append(_add_submenu("Subtitles", "subtitles", "subtitles"))
+	_add_submenu("Screen mode", "screen_mode", "tv")
+	_add_submenu("Lighting", "lighting", "lightbulb").hide()
+	video_controls.append(_add_submenu("Statistics for nerds", "statistics", "statistics"))
 	_add_control("Settings", "settings", "settings", row)
 	previous_photo = _add_control("Previous photo", "previous_photo", "chevron_left", row)
 	next_photo = _add_control("Next photo", "next_photo", "chevron_right", row)
 	previous_photo.hide()
 	next_photo.hide()
+
+func _add_submenu(label: String, key: String, icon_name: String) -> Button:
+	var button := _add_control(label, key, icon_name, controls_row)
+	button.toggle_mode = true
+	PlayerQuickAccess.style_button(button, false)
+	button.pressed.connect(toggle_menu.bind(key))
+	submenu_buttons[key] = button
+	return button
 
 func _build_statistics(parent: Node) -> void:
 	quick_access = PlayerQuickAccess.new()
@@ -140,7 +146,7 @@ func toggle_menu(name: String) -> void:
 	else: show_menu(name)
 
 func show_menu(name: String) -> void:
-	if photo_mode and name != "screen_mode": return
+	if not submenu_buttons.has(name) or not submenu_buttons[name].visible: return
 	active_menu = name
 	_resize_viewport(true)
 	quick_access.show_menu(name)
@@ -157,6 +163,10 @@ func close_menu() -> void:
 	for button in submenu_buttons.values(): button.set_pressed_no_signal(false)
 	_resize_viewport(false)
 	if is_visible_in_tree() and submenu_buttons.has(previous) and submenu_buttons[previous].visible: submenu_buttons[previous].grab_focus(true)
+
+func set_lighting_available(available: bool) -> void:
+	submenu_buttons["lighting"].visible = available
+	if not available and active_menu == "lighting": close_menu()
 
 func set_statistics_visible(enabled: bool) -> void:
 	if enabled: show_menu("statistics")
@@ -184,7 +194,7 @@ func _refresh_statistics() -> void:
 
 func _add_control(label: String, action_name: String, icon_name: String, parent: Control) -> Button:
 	var button := Widgets.button("", func():
-		if action_name not in ["audio", "subtitles", "screen_mode", "statistics"]: action.emit(action_name), parent)
+		if not submenu_buttons.has(action_name): action.emit(action_name), parent)
 	if action_name in ["pause", "back", "forward", "tracks"]: video_controls.append(button)
 	button.icon = load("res://assets/icons/material/%s.svg" % icon_name)
 	button.accessibility_name = label

@@ -197,27 +197,7 @@ func run_checks() -> void:
 	theatre_choice.pressed.emit()
 	check(fixture.environment == "Theatre" and fixture.has_fixed_screen(), "Selecting Theatre enables fixed screen mode.")
 	check(not (view.screen_dimensions.get_child(0).get_child(1) as HSlider).editable, "Theatre has a fixed screen.")
-	var lighting := view.room_lighting_slider
-	var lighting_label: Label = lighting.get_parent().get_child(0).get_child(1)
-	var saves_before_drag := fixture.saves
-	var screen_changes := changes.size()
-	lighting.drag_started.emit()
-	lighting.value = 50
-	check(lighting_label.text == "50%", "Room lights show the slider percentage.")
-	lighting.value = 0
-	check(lighting_label.text == "0%", "Room lights show zero at minimum brightness.")
-	check(fixture.room_lighting == 0 and fixture.saves == saves_before_drag, "Dragging dims the lights live without saving each step.")
-	lighting.drag_ended.emit(true)
-	check(fixture.saves == saves_before_drag + 1 and changes.size() == screen_changes, "Room lighting saves once without moving the screen.")
-	lighting.adjust_horizontal(1.0)
-	check(fixture.room_lighting == 5 and fixture.saves == saves_before_drag + 2, "The joystick can raise the lights from minimum.")
-	var spill := view.screen_lighting_slider
-	spill.drag_started.emit()
-	spill.value = 100
-	spill.value = 0
-	check(fixture.screen_lighting == 0 and fixture.room_lighting == 5, "Disabling screen lighting leaves the room lights unchanged.")
-	spill.drag_ended.emit(true)
-	check(fixture.saves == saves_before_drag + 3 and changes.size() == screen_changes, "Screen lighting saves once without moving the screen.")
+	check(view.environment_choices.find_children("*", "HSlider", true, false).is_empty(), "Lighting sliders only appear in the player.")
 	var saved := JellyXRSettings.new()
 	saved.device_id = "test-device"
 	saved.environment = "Theatre"

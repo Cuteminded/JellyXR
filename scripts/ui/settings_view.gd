@@ -4,7 +4,6 @@ extends VBoxContainer
 signal screen_changed
 signal screen_follow_changed
 signal environment_changed
-signal room_lighting_changed
 signal playback_changed
 signal library_changed
 signal retry_libraries_requested
@@ -29,7 +28,6 @@ var transcode_choices: HFlowContainer
 var transcode_fps_choices: HFlowContainer
 var sections: Array[VBoxContainer] = []
 var scroll: ScrollContainer
-var dragging_slider := false
 var navigation_host: Container
 var navigation: GridContainer
 var navigation_buttons: Array[Button] = []
@@ -37,8 +35,6 @@ var section_heading: Label
 var sort_order_choices: HBoxContainer
 var environment_choices: VBoxContainer
 var environment_buttons: Dictionary = {}
-var room_lighting_slider: HSlider
-var screen_lighting_slider: HSlider
 var follow_switch: CheckButton
 var hardware_labels: Dictionary = {}
 var video_backend: VideoBackend
@@ -486,7 +482,7 @@ func _build_screen_position(parent: VBoxContainer) -> void:
 	screen_dimensions.add_theme_constant_override("v_separation", 18)
 	parent.add_child(screen_dimensions)
 	for entry in [["Width", "width", 1.5, 7.0, " m"], ["Distance", "distance", 1.5, 8.0, " m"], ["Height", "height", -2.0, 2.0, " m"], ["Curvature", "curvature", 0.0, 1.2, ""]]:
-		var slider := _slider(entry, screen_dimensions, screen_changed)
+		var slider := ScreenPositionSlider.add_setting(entry, screen_dimensions, settings, screen_changed.emit, _save)
 		slider.editable = not settings.has_fixed_screen() and projection_mode == VideoProjection.Mode.SCREEN
 
 func _screen_position_hint() -> String:
@@ -521,9 +517,6 @@ func _build_environment(parent: VBoxContainer) -> void:
 			choice.disabled = true
 			choice.tooltip_text = descriptions[value]
 	_build_follow_switch(adjustable)
-	room_lighting_slider = _slider(["Room lights", "room_lighting", 0, 100, "%"], fixed, room_lighting_changed, 5.0)
-	screen_lighting_slider = _slider(["Screen lighting", "screen_lighting", 0, 100, "%"], fixed, room_lighting_changed, 5.0)
-	_hint("Let video colours light up the room. Set to 0% to turn this effect off.", fixed)
 
 func _passthrough_description() -> String:
 	if passthrough_supported:
@@ -553,44 +546,12 @@ func _reset_screen() -> void:
 	_save()
 
 func _rebuild_screen() -> void:
-	dragging_slider = false
 	var section := sections[1]
 	for child in section.get_children():
 		section.remove_child(child)
 		child.queue_free()
 	_build_screen(section)
 	_adapt_columns()
-
-func _slider(entry: Array, parent: Node, changed: Signal, step := 0.05) -> HSlider:
-	var row := VBoxContainer.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 4)
-	parent.add_child(row)
-	var labels := HBoxContainer.new()
-	row.add_child(labels)
-	var name_label := Widgets.label(entry[0], labels, 22)
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var value_label := Widgets.label(_slider_value(settings.get(entry[1]), entry[4]), labels, 20)
-	var slider := preload("res://scripts/ui/screen_position_slider.gd").new()
-	slider.accessibility_name = entry[0]
-	slider.custom_minimum_size.y = 48
-	slider.min_value = entry[2]
-	slider.max_value = entry[3]
-	slider.step = step
-	slider.value = settings.get(entry[1])
-	row.add_child(slider)
-	slider.value_changed.connect(func(value: float):
-		settings.set(entry[1], value)
-		value_label.text = _slider_value(value, entry[4])
-		changed.emit()
-		if not dragging_slider: _save())
-	slider.drag_started.connect(func(): dragging_slider = true)
-	slider.drag_ended.connect(func(_changed: bool): dragging_slider = false; _save())
-	return slider
-
-func _slider_value(value: float, unit: String) -> String:
-	if unit == "%": return "%.0f%%" % value
-	return "%.2f%s" % [value, unit]
 
 func _save() -> void:
 	status.emit("Settings saved." if settings.save() == OK else "Could not save settings. Check available storage and try again.")

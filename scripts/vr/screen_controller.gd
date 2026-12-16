@@ -37,7 +37,6 @@ func configure_settings(view: SettingsView) -> void:
 	view.screen_changed.connect(func(): resize(); position_screen())
 	view.screen_follow_changed.connect(update_follow)
 	view.environment_changed.connect(change_environment)
-	view.room_lighting_changed.connect(world.apply_room_lighting)
 	world.screen_move_started.connect(view.disable_screen_follow)
 
 func _screen_move_started() -> void:

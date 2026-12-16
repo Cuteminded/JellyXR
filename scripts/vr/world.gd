@@ -92,6 +92,7 @@ func setup() -> void:
 	add_child(panorama)
 	player_overlay = PlayerOverlay.new()
 	screen.add_child(player_overlay)
+	player_overlay.quick_access.configure_lighting(settings, apply_room_lighting)
 	panoramic_controls = Node3D.new()
 	add_child(panoramic_controls)
 	player_loading = PlayerLoading.new()
@@ -232,6 +233,7 @@ func apply_environment() -> void:
 	var immersive_video := panoramic and screen.visible
 	passthrough.apply(settings.environment == "Passthrough" and not immersive_video)
 	var selected := settings.environment if settings.has_fixed_screen() and not immersive_video else ""
+	player_overlay.set_lighting_available(not selected.is_empty())
 	if active_room != null:
 		if rooms.get(selected) == active_room: return
 		if screen_lighting != null: screen_lighting.stop()

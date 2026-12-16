@@ -6,6 +6,9 @@ signal closed
 var volume_control: PlayerVolumeControl
 var tracks_menu: PlayerTracksMenu
 var screen_mode: PlayerScreenMode
+var lighting: VBoxContainer
+var room_lighting_slider: HSlider
+var screen_lighting_slider: HSlider
 var statistics_panel: VBoxContainer
 var statistics_values: Dictionary = {}
 var heading: Label
@@ -35,6 +38,9 @@ func _ready() -> void:
 	_build_statistics(body)
 	screen_mode = PlayerScreenMode.new()
 	body.add_child(screen_mode)
+	lighting = VBoxContainer.new()
+	lighting.add_theme_constant_override("separation", 14)
+	body.add_child(lighting)
 	volume_control = PlayerVolumeControl.new()
 	body.add_child(volume_control)
 	audio_track_heading = Widgets.label("Audio track", body, 20)
@@ -42,6 +48,10 @@ func _ready() -> void:
 	body.add_child(tracks_menu)
 	minimum_size_changed.connect(_fit_content)
 	hide()
+
+func configure_lighting(settings: JellyXRSettings, changed: Callable) -> void:
+	room_lighting_slider = ScreenPositionSlider.add_setting(["Room lights", "room_lighting", 0, 100, "%"], lighting, settings, changed, settings.save, 5.0)
+	screen_lighting_slider = ScreenPositionSlider.add_setting(["Ambient lights", "screen_lighting", 0, 100, "%"], lighting, settings, changed, settings.save, 5.0)
 
 func _build_statistics(parent: Node) -> void:
 	statistics_panel = VBoxContainer.new()
@@ -69,12 +79,13 @@ func _build_statistics(parent: Node) -> void:
 		statistics_values[key] = value
 
 func show_menu(name: String) -> void:
+	lighting.visible = name == "lighting"
 	volume_control.visible = name == "audio"
 	audio_track_heading.visible = name == "audio"
 	tracks_menu.visible = name in ["audio", "subtitles"]
 	screen_mode.visible = name == "screen_mode"
 	statistics_panel.visible = name == "statistics"
-	heading.text = {"audio": "Audio", "subtitles": "Subtitles", "screen_mode": "Screen mode", "statistics": "Statistics for nerds"}[name]
+	heading.text = {"audio": "Audio", "subtitles": "Subtitles", "screen_mode": "Screen mode", "lighting": "Lighting", "statistics": "Statistics for nerds"}[name]
 	show()
 	if tracks_menu.visible:
 		tracks_menu.kind = "Audio" if name == "audio" else "Subtitle"

@@ -74,6 +74,8 @@ func run_checks() -> void:
 func check_player_pointer() -> void:
 	var overlay := PlayerOverlay.new()
 	root.add_child(overlay)
+	overlay.quick_access.configure_lighting(JellyXRSettings.new(), func(): pass)
+	overlay.set_lighting_available(true)
 	overlay.position.z = -2.0
 	overlay.show()
 	await process_frame
@@ -83,7 +85,7 @@ func check_player_pointer() -> void:
 	laser.viewport = overlay.viewport
 	root.add_child(laser)
 	laser.set_process(false)
-	for menu in ["audio", "subtitles", "screen_mode", "statistics"]:
+	for menu in ["audio", "subtitles", "screen_mode", "lighting", "statistics"]:
 		laser.set_target(overlay, overlay.viewport, overlay.panel_size)
 		var button: Button = overlay.submenu_buttons[menu]
 		var target := button.get_global_rect().get_center()

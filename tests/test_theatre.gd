@@ -66,8 +66,9 @@ func check_environment_switching() -> void:
 	app.shell.set_signed_in(true)
 	app.navigation.show_settings()
 	var view: SettingsView = app.page.get_child(0)
-	view.room_lighting_slider.value = 50
-	check(app.world.rooms.is_empty(), "Changing the light setting does not load a room.")
+	var overlay: PlayerOverlay = app.player_overlay
+	check(not overlay.submenu_buttons["lighting"].visible, "Passthrough hides the lighting controls.")
+	app.settings.room_lighting = 50
 	var theatre_choice: CheckBox = view.environment_buttons["Theatre"]
 	theatre_choice.button_pressed = true
 	theatre_choice.pressed.emit()
@@ -78,9 +79,14 @@ func check_environment_switching() -> void:
 	check_lighting(room, 0.55)
 	var projection: Transform3D = app.screen.global_transform
 	var mesh: Mesh = app.screen.mesh
-	view.room_lighting_slider.value = 100
+	app.screen.show()
+	overlay.show()
+	overlay.submenu_buttons["lighting"].pressed.emit()
+	var lighting := overlay.quick_access.room_lighting_slider
+	check(lighting.is_visible_in_tree() and lighting.value == 50, "Lighting opens with the saved brightness.")
+	lighting.value = 100
 	check_lighting(room, 1.0)
-	view.room_lighting_slider.value = 0
+	lighting.value = 0
 	check_lighting(room, 0.1)
 	check(app.screen.mesh == mesh and app.screen.global_transform == projection, "Dimming room lights preserves the video screen.")
 	check(frame != null and room.global_transform.is_equal_approx(expected_room), "First use builds Theatre at the last recenter, ignoring subsequent head movement.")
@@ -124,10 +130,11 @@ func check_cached_theatre(app: Node, view: SettingsView, room: ViewingRoom, fram
 	app.world.camera.position += Vector3(0.4, 0.1, 0.2)
 	app.world.camera.rotate_y(0.5)
 	var void_choice: CheckBox = view.environment_buttons["Void"]
+	app.player_overlay.quick_access.room_lighting_slider.value = 30
 	void_choice.button_pressed = true
 	void_choice.pressed.emit()
 	check(app.world.active_room == null and not room.visible and app.settings.environment == "Void", "The Environment page can return to Void.")
-	view.room_lighting_slider.value = 30
+	check(not app.player_overlay.quick_access.visible and not app.player_overlay.submenu_buttons["lighting"].visible, "Leaving the room closes and hides Lighting.")
 	var floating_position := last_view.origin - last_view.basis.z * 3.0 - last_view.basis.y * 0.2
 	check(app.screen.global_transform.is_equal_approx(Transform3D(last_view.basis, floating_position)), "Returning to Void restores the floating screen relative to the last recenter.")
 	var theatre_choice: CheckBox = view.environment_buttons["Theatre"]
@@ -170,6 +177,7 @@ func check_room_switches(app: Node, view: SettingsView) -> void:
 		choice.button_pressed = true
 		choice.pressed.emit()
 		var room: ViewingRoom = app.world.active_room
+		check(app.player_overlay.submenu_buttons["lighting"].visible, "%s offers lighting controls." % environment)
 		check_lighting(room, 0.37)
 		check(not previous.visible and room.visible, "Only the selected room stays visible.")
 		check(cached == null or room == cached, "Each room is built once.")

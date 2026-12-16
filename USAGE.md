@@ -62,6 +62,7 @@ Press **Y** on the left controller to open or close settings.
 | Time bar | Choose a different point in the video. |
 | Settings | Change the screen, background, or playback quality. |
 | Audio and subtitles | Choose a language, turn subtitles on or off, and adjust how they look. |
+| Lighting | Select the light bulb to adjust **Room lights** and **Ambient lights** in Theatre, Cinema, or Living Room. |
 | Hide controls | Remove the controls from your view. Press A to show them again. |
 | Statistics for nerds | Use the chart button at the far right to inspect playback details and live statistics. Select it again to dismiss the panel. |
 
@@ -141,7 +142,7 @@ Open **Settings > Environment** and choose:
 
 If your device does not support Passthrough, you cannot select it. In rooms with a fixed screen, black bars keep the picture from looking stretched.
 
-Use **Room lights** to dim Theatre, Cinema, and Living Room. **Screen lighting** controls how much the colours in the video light up nearby surfaces. Set it to 0% to turn the effect off. Both settings apply to all three rooms.
+In Theatre, Cinema, and Living Room, open **Lighting** on the right side of the player bar. Use **Room lights** to dim the room. Use **Ambient lights** to adjust how strongly the colours in the video light up nearby surfaces. Set it to 0% to turn the effect off. Both settings apply to all three rooms.
 
 ## Watch a 3D video
 
