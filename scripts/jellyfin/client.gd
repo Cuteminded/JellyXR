@@ -3,6 +3,7 @@ extends Node
 
 const HeadsetName = preload("res://scripts/vr/headset_name.gd")
 const COLLECTION_MEMBER_TYPES := ["BoxSet", "Movie", "Series", "Episode", "Video", "MusicVideo", "Photo"]
+const MAX_RANDOM_SNAPSHOTS := 8
 
 var server := ""
 var token := ""
@@ -12,7 +13,6 @@ var device_id := ""
 var library_sort_by := "SortName"
 var library_sort_order := "Ascending"
 var random_library_ids: Dictionary = {}
-var random_library_generation: Dictionary = {}
 
 func authorization() -> String:
 	var name := headset_name().replace("\\", "\\\\").replace('"', '\\"').replace("\r", " ").replace("\n", " ")
@@ -158,33 +158,42 @@ func _collection_members(search: String, offset: int, collection_id: String) -> 
 
 func _random_library(values: Dictionary, offset: int) -> Dictionary:
 	var key := JSON.stringify([server, user_id, values.get("ParentId", ""), values.get("SearchTerm", ""), values.get("Recursive", ""), values.get("IncludeItemTypes", "")])
-	var ids: Array = random_library_ids.get(key, [])
-	if offset == 0 or not random_library_ids.has(key):
-		var generation := int(random_library_generation.get(key, 0)) + 1
-		random_library_generation[key] = generation
+	var ids := _random_snapshot(key, offset)
+	if ids.is_empty():
 		var catalog := values.duplicate()
 		for field in ["Limit", "StartIndex", "Fields"]: catalog.erase(field)
 		catalog["EnableImages"] = "false"
 		catalog["EnableUserData"] = "false"
 		var snapshot := await request("/Items" + query(catalog))
 		if not snapshot.ok: return snapshot
-		ids = snapshot.data.get("Items", []).map(func(item: Dictionary): return str(item.Id))
-		if int(random_library_generation.get(key, 0)) == generation:
-			random_library_ids[key] = ids
-	var page_ids := ids.slice(offset, offset + 25)
-	if page_ids.is_empty():
-		return {"ok": true, "data": {"Items": [], "TotalRecordCount": ids.size()}}
+		for item in snapshot.data.get("Items", []): ids.append(str(item.Id))
+	return await _random_page(values, ids, offset)
+
+func _random_snapshot(key: String, offset: int) -> Array:
+	var ids: Array = random_library_ids.get(key, [])
+	# Each refresh owns its array so late responses cannot overwrite a newer snapshot.
+	if offset == 0 or ids.is_empty(): ids = []
+	random_library_ids.erase(key)
+	random_library_ids[key] = ids
+	if random_library_ids.size() > MAX_RANDOM_SNAPSHOTS:
+		random_library_ids.erase(random_library_ids.keys().front())
+	return ids
+
+func _random_page(values: Dictionary, ids: Array, offset: int) -> Dictionary:
 	var page_values := values.duplicate()
 	for field in ["SortBy", "SortOrder", "StartIndex"]: page_values.erase(field)
-	page_values["Ids"] = ",".join(page_ids)
-	var result := await request("/Items" + query(page_values))
-	if not result.ok: return result
-	var by_id := {}
-	for item in result.data.get("Items", []): by_id[str(item.Id)] = item
 	var items := []
-	for id in page_ids:
-		if by_id.has(id): items.append(by_id[id])
-	return {"ok": true, "data": {"Items": items, "TotalRecordCount": ids.size()}}
+	while offset < ids.size() and items.is_empty():
+		var page_ids := ids.slice(offset, offset + int(values.Limit))
+		page_values["Ids"] = ",".join(page_ids)
+		var result := await request("/Items" + query(page_values))
+		if not result.ok: return result
+		offset += page_ids.size()
+		var by_id := {}
+		for item in result.data.get("Items", []): by_id[str(item.Id)] = item
+		for id in page_ids:
+			if by_id.has(id): items.append(by_id[id])
+	return {"ok": true, "data": {"Items": items, "TotalRecordCount": ids.size(), "NextStartIndex": offset}}
 
 func views() -> Dictionary:
 	return await request("/UserViews" + query({"UserId": user_id, "IncludeHidden": "false"}))

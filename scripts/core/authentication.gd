@@ -170,6 +170,5 @@ func sign_out() -> void:
 	api.user_id = ""
 	api.user_name = ""
 	api.random_library_ids.clear()
-	api.random_library_generation.clear()
 	_clear_saved_session()
 	show_login()
