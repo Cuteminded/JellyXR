@@ -76,7 +76,7 @@ func check_environment_switching() -> void:
 	check(app.world.active_room.visible and app.settings.environment == "Theatre", "Selecting Theatre shows the room immediately.")
 	var room: ViewingRoom = app.world.active_room
 	var frame := room.screen_frame
-	check_lighting(room, 0.55)
+	check_lighting(room, 0.525)
 	var projection: Transform3D = app.screen.global_transform
 	var mesh: Mesh = app.screen.mesh
 	app.screen.show()
@@ -87,7 +87,7 @@ func check_environment_switching() -> void:
 	lighting.value = 100
 	check_lighting(room, 1.0)
 	lighting.value = 0
-	check_lighting(room, 0.1)
+	check_lighting(room, 0.05)
 	check(app.screen.mesh == mesh and app.screen.global_transform == projection, "Dimming room lights preserves the video screen.")
 	check(frame != null and room.global_transform.is_equal_approx(expected_room), "First use builds Theatre at the last recenter, ignoring subsequent head movement.")
 	check_mounted_screen(app, view)
@@ -141,7 +141,7 @@ func check_cached_theatre(app: Node, view: SettingsView, room: ViewingRoom, fram
 	theatre_choice.button_pressed = true
 	theatre_choice.pressed.emit()
 	check(app.world.active_room == room and room.screen_frame == frame and room.visible, "Returning to Theatre reuses the room and its geometry.")
-	check_lighting(room, 0.37)
+	check_lighting(room, 0.335)
 	check(room.global_transform.is_equal_approx(cached_transform), "Reopening Theatre preserves its placement.")
 	check(app.screen.global_transform.is_equal_approx(room.projection_transform()), "The video remounts on the cached screen.")
 
@@ -178,7 +178,7 @@ func check_room_switches(app: Node, view: SettingsView) -> void:
 		choice.pressed.emit()
 		var room: ViewingRoom = app.world.active_room
 		check(app.player_overlay.submenu_buttons["lighting"].visible, "%s offers lighting controls." % environment)
-		check_lighting(room, 0.37)
+		check_lighting(room, 0.335)
 		check(not previous.visible and room.visible, "Only the selected room stays visible.")
 		check(cached == null or room == cached, "Each room is built once.")
 		check(room.global_transform.is_equal_approx(initial), "Switching rooms preserves the last recenter.")

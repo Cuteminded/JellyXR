@@ -255,7 +255,7 @@ func apply_environment() -> void:
 
 func apply_room_lighting() -> void:
 	if active_room == null: return
-	active_room.set_lighting(remap(settings.room_lighting, 0.0, 100.0, 0.1, 1.0))
+	active_room.set_lighting(remap(settings.room_lighting, 0.0, 100.0, 0.05, 1.0))
 	if settings.screen_lighting == 0.0:
 		_disable_screen_lighting()
 		return

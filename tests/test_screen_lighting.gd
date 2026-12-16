@@ -115,14 +115,14 @@ func check_switches() -> void:
 	var room := world.active_room
 	var position := world.screen.global_transform
 	check(room.room_material.shader == preload("res://shaders/room_screen_lighting.gdshader"), "Playing video uses the screen lighting shader.")
-	check(is_equal_approx(room.room_material.get_shader_parameter("light_level"), 0.235), "Enabling screen lighting preserves the room lights.")
+	check(is_equal_approx(room.room_material.get_shader_parameter("light_level"), 0.1925), "Enabling screen lighting preserves the room lights.")
 	world.player_overlay.show_menu("lighting")
 	world.player_overlay.quick_access.screen_lighting_slider.value = 40
 	check(is_equal_approx(room.room_material.get_shader_parameter("screen_strength"), 0.4), "Screen lighting changes live.")
 	check(world.screen.global_transform == position, "Lighting preserves the movie position.")
 	world.player_overlay.quick_access.screen_lighting_slider.value = 0
 	check_disabled()
-	check(is_equal_approx(room.room_material.get_shader_parameter("light_level"), 0.235), "Restoring the base shader preserves the room lights.")
+	check(is_equal_approx(room.room_material.get_shader_parameter("light_level"), 0.1925), "Restoring the base shader preserves the room lights.")
 	await process_frame
 	check(not is_instance_valid(sampler), "Setting the slider to zero frees both viewports.")
 	app.settings.screen_lighting = 100
