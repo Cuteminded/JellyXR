@@ -7,7 +7,8 @@
 .signing/*
 !.signing/.gitkeep
 .vscode/
-/godot-editor
+/godot-editor/*
+!/godot-editor/.gdignore
 /tests/__pycache__
 /tools/__pycache__
 addons/godotopenxrvendors/

@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Python,
-    [int]$Jobs = 8
+    [int]$Jobs = 8,
+    [switch]$CompilerOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,12 +55,13 @@ function Get-FFmpegDependency {
     return Get-Dependency $asset.name $asset.browser_download_url $hash $directory $cacheRoot
 }
 
-$cmakeRoot = Get-Dependency 'cmake.zip' `
-    'https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-windows-x86_64.zip' `
-    'D163CD3AB4959B0A53FA8988F2DDBD2E6C501658201E6A154386BAD9DBE4F836' 'cmake-3.31.6-windows-x86_64'
 $compilerRoot = Get-Dependency 'llvm.zip' `
     'https://github.com/mstorsjo/llvm-mingw/releases/download/20261006/llvm-mingw-20261006-ucrt-x86_64.zip' `
     '317492C456AA27EE607A5919F1D2D38DCDC1112516A24D0BF4B00D078F52D17A' 'llvm-mingw-20261006-ucrt-x86_64'
+if ($CompilerOnly) { return $compilerRoot }
+$cmakeRoot = Get-Dependency 'cmake.zip' `
+    'https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-windows-x86_64.zip' `
+    'D163CD3AB4959B0A53FA8988F2DDBD2E6C501658201E6A154386BAD9DBE4F836' 'cmake-3.31.6-windows-x86_64'
 $bindingsRoot = Get-Dependency 'godot-cpp.zip' `
     'https://github.com/godotengine/godot-cpp/archive/refs/tags/godot-4.5-stable.zip' `
     '0316EA168750B5F4F1CAEA6457657A6C64241F890F78E2F042AEE4BE2B1085BF' 'godot-cpp-godot-4.5-stable'
