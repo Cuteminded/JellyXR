@@ -156,7 +156,7 @@ func close_menu() -> void:
 	statistics_panel.hide()
 	for button in submenu_buttons.values(): button.set_pressed_no_signal(false)
 	_resize_viewport(false)
-	if is_visible_in_tree() and submenu_buttons.has(previous) and submenu_buttons[previous].visible: submenu_buttons[previous].grab_focus()
+	if is_visible_in_tree() and submenu_buttons.has(previous) and submenu_buttons[previous].visible: submenu_buttons[previous].grab_focus(true)
 
 func set_statistics_visible(enabled: bool) -> void:
 	if enabled: show_menu("statistics")

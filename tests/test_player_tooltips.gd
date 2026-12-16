@@ -104,7 +104,7 @@ func run_checks() -> void:
 	cancel.action = "ui_cancel"
 	cancel.pressed = true
 	overlay.quick_access._unhandled_key_input(cancel)
-	check(not overlay.quick_access.visible and overlay.submenu_buttons["subtitles"].has_focus(), "Closing a submenu returns focus to its player button")
+	check(not overlay.quick_access.visible and tracks.has_focus() and not tracks.has_focus(true), "Cancelling a submenu restores focus without leaving a ring on its button")
 	for name in ["subtitles", "audio", "screen_mode", "statistics", "audio", "subtitles"]:
 		overlay.submenu_buttons[name].pressed.emit()
 		await process_frame

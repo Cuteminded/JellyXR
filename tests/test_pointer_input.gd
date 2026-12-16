@@ -112,6 +112,7 @@ func check_player_pointer() -> void:
 		laser.input.sample_trigger(1.0)
 		laser._update_aim(target, true, 0.016)
 		check(overlay.active_menu.is_empty(), "The laser closes the %s menu" % menu)
+		check(not button.has_focus(true), "Closing %s with the laser leaves no visible focus ring" % menu)
 		check(laser.dot.global_position.is_equal_approx(destination), "Closing %s preserves the laser's world position during the resize" % menu)
 		await process_frame
 		await process_frame
