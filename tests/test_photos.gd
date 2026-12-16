@@ -155,6 +155,7 @@ func run_checks() -> void:
 	assert(indicator.is_visible_in_tree())
 	app.photos.fail("Test failure")
 	assert(app.panel.visible, "A failed photo returns to the library")
+	assert(not app.screen.visible, "A failed photo hides the screen behind the library")
 	assert(not indicator.visible and not app.photos.loading, "Failed photos clear loading feedback")
 	await app._show_photo({"Id": "cancelled", "Name": "Cancelled", "Type": "Photo"})
 	await app._stop(false)

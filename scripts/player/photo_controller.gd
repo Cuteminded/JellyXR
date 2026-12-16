@@ -88,6 +88,7 @@ func close() -> void:
 	active = false
 	loading = false
 	display.world.player_loading.hide()
+	display.world.screen.hide()
 	item = {}
 	if is_instance_valid(photo_loader):
 		photo_loader.photo_ready.disconnect(show_texture)
