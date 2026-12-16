@@ -23,6 +23,38 @@ func wait_until(predicate: Callable, seconds: float = 10.0) -> bool:
 		await process_frame
 	return predicate.call()
 
+func disconnected(peer: StreamPeerTCP) -> bool:
+	peer.poll()
+	if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED: return true
+	var available := peer.get_available_bytes()
+	if available > 0: peer.get_data(available)
+	return false
+
+func check_slow_open() -> void:
+	var server := TCPServer.new()
+	if server.listen(0, "127.0.0.1") != OK:
+		check(false, "Start a local server for the slow stream")
+		return
+	var url := "http://127.0.0.1:%d/slow.mp4" % server.get_local_port()
+	var started := Time.get_ticks_msec()
+	check(decoder.open_video(url, "", 0).is_empty(), "Start opening a slow stream")
+	if not await wait_until(server.is_connection_available, 3.0):
+		check(false, "FFmpeg connects while Godot keeps processing frames")
+		decoder.stop_video()
+		return
+	var peer := server.take_connection()
+	for frame in range(5):
+		await process_frame
+	check(Time.get_ticks_msec() - started < 3000, "Godot advances without waiting for the HTTP response")
+	check(decoder.is_buffering() and decoder.duration_ms() == 0, "Opening reports buffering until metadata arrives")
+	started = Time.get_ticks_msec()
+	decoder.stop_video()
+	check(Time.get_ticks_msec() - started < 500, "Cancelling does not wait for the HTTP deadline")
+	check(not decoder.is_buffering() and decoder.rendering_backend() == "none", "Cancellation clears pending playback")
+	check(await wait_until(disconnected.bind(peer), 2.0), "Cancellation interrupts FFmpeg's outstanding request")
+	server.stop()
+	check(ready_count == 0 and ended_count == 0 and errors.is_empty() and texture == null, "Cancelled opens emit no playback events")
+
 func run_checks() -> void:
 	if not ClassDB.class_exists("JellyXRMpv"):
 		push_error("Build the PC video plugin before running this test.")
@@ -52,6 +84,7 @@ func run_checks() -> void:
 		if argument.begins_with("--video="): url = argument.trim_prefix("--video=")
 		if argument.begins_with("--auth="): authorization = argument.trim_prefix("--auth=")
 		if argument.begins_with("--expect-renderer="): expected_renderer = argument.trim_prefix("--expect-renderer=")
+	if expected_renderer == "vulkan": await check_slow_open()
 	var open_error: String = decoder.open_video(url, authorization, 1000)
 	check(open_error.is_empty(), "The decoder opens a video: " + open_error)
 	if not open_error.is_empty():

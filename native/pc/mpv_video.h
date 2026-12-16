@@ -8,6 +8,7 @@
 #include "decoder_probe.h"
 #include <godot_cpp/classes/image_texture.hpp>
 #include <godot_cpp/classes/node.hpp>
+#include <vector>
 
 class JellyXRMpv : public godot::Node {
     GDCLASS(JellyXRMpv, godot::Node)
@@ -37,7 +38,10 @@ protected:
 
 private:
     godot::String open_stream(godot::String url, godot::String authorization, int64_t start_ms, int64_t bitrate, bool allow_gpu_rendering);
-    godot::String initialize(int64_t start_ms, bool allow_gpu_rendering);
+    void poll_vulkan_open();
+    godot::String finish_open(bool use_opengl);
+    godot::String initialize(bool use_opengl);
+    godot::String load_file();
     bool update_size();
     bool upload_frame();
     void fallback_to_software();
@@ -55,6 +59,8 @@ private:
     mpv_handle *player = nullptr;
     RenderWorker renderer;
     godot::Ref<RenderGl> gl_renderer;
+    godot::Ref<RenderVulkan> opening_renderer;
+    std::vector<godot::Ref<RenderVulkan>> cancelled_opens;
     godot::Ref<RenderVulkan> vulkan_renderer;
     VideoFrame frame;
     godot::Ref<godot::Texture2D> texture;
@@ -70,6 +76,7 @@ private:
     godot::String current_url;
     godot::String current_authorization;
     int64_t current_bitrate = 0;
+    int64_t buffer_budget = 0;
     PlaybackBuffer mpv_buffer = PlaybackBuffer::for_stream(PlaybackBuffer::default_budget, 0);
     PlaybackWatchdog watchdog;
     PlaybackClock audio_clock;

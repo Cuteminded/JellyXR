@@ -16,7 +16,14 @@
 class RenderVulkan : public godot::RefCounted {
     GDCLASS(RenderVulkan, godot::RefCounted)
 public:
-    int start(godot::String url, godot::String authorization, int64_t start_ms, int64_t buffer_budget, int64_t bitrate);
+    void prepare_device();
+    VideoDecoder::State poll_open(const godot::String &url, const godot::String &authorization, int64_t buffer_budget, int64_t bitrate);
+    void begin_playback(int64_t start_ms) { decoder.begin_playback(start_ms); }
+    void cancel_open() { stopping = true; decoder.request_stop(); }
+    bool can_release() const {
+        const auto state = decoder.state();
+        return state == VideoDecoder::State::Idle || state == VideoDecoder::State::Closed;
+    }
     void stop();
     void set_clock(int64_t milliseconds) { decoder.set_clock(milliseconds); }
     void seek(int64_t milliseconds);
@@ -59,6 +66,7 @@ private:
     void drain_v4l2_copies();
 #endif
     VideoDecoder decoder;
+    std::atomic<bool> device_ready{false};
     VideoPlanes frame;
     godot::RenderingDevice *device = nullptr;
     std::array<godot::Ref<godot::Texture2DRD>, 3> textures;

@@ -65,8 +65,11 @@ struct VideoPlanes {
 class VideoDecoder {
 public:
     ~VideoDecoder();
-    int start(const std::string &url, const std::string &authorization, int64_t start_ms,
-        int64_t buffer_budget, int64_t bitrate);
+    enum class State { Idle, Opening, Ready, Closed };
+    State state() const { return open_state.load(); }
+    void open_async(const std::string &url, const std::string &authorization, int64_t buffer_budget, int64_t bitrate);
+    void begin_playback(int64_t start_ms);
+    void request_stop();
     void stop();
     void set_clock(int64_t milliseconds);
     void seek(int64_t milliseconds);
@@ -113,6 +116,7 @@ private:
 #endif
     int open(const std::string &url, const std::string &authorization, int64_t buffer_budget, int64_t bitrate);
     int read_geometry();
+    bool wait_for_playback();
     void decode_loop();
     void read_loop();
     bool read_packet(AVPacket *packet, uint64_t &packet_generation, bool &flush, int &error);
@@ -165,6 +169,8 @@ private:
     std::atomic<bool> end_of_stream{false};
     std::thread worker;
     std::thread reader;
+    std::atomic<State> open_state{State::Idle};
+    bool playback_requested = false;
     std::atomic<bool> stopping{false};
     std::atomic<int> decode_error{0};
     std::atomic<int64_t> io_deadline{0};

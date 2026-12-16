@@ -18,10 +18,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 #include <algorithm>
-#include <chrono>
-#include <cstring>
 #include <cmath>
-#include <future>
 
 static int pixel_bit_depth(const AVPixFmtDescriptor *pixel, int reported_depth) {
     return pixel && pixel->nb_components ? pixel->comp[0].depth : reported_depth;
@@ -89,8 +86,10 @@ int VideoDecoder::open(const std::string &url, const std::string &authorization,
     int result = avformat_open_input(&input, url.c_str(), nullptr, &options);
     av_dict_free(&options);
     if (result < 0) return result;
+    if (stopping) return AVERROR_EXIT;
     result = avformat_find_stream_info(input, nullptr);
     if (result < 0) return result;
+    if (stopping) return AVERROR_EXIT;
     const AVCodec *decoder = nullptr;
     stream_index = av_find_best_stream(input, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
     if (stream_index < 0) return stream_index;
@@ -218,55 +217,36 @@ int VideoDecoder::read_geometry() {
     return 0;
 }
 
-int VideoDecoder::start(const std::string &url, const std::string &authorization, int64_t start_ms,
-        int64_t buffer_budget, int64_t bitrate) {
-    stop();
-    stopping = false;
-    v4l2_open_rejected = false;
-    source_bit_depth = 0;
-    decode_error = 0;
-    hardware_active = false;
-#ifdef __linux__
-    v4l2_active = false;
-#endif
-    pinned_download = false;
-    hardware_device.clear();
-#ifdef _WIN32
-    windows_device_type = 0;
-#endif
-    corrupt_packets = 0;
-    decoded_frames = dropped_frames = converted_frames = 0;
-    download_us = conversion_us = 0;
-    vaapi_export_us = vaapi_export_frames = 0;
-    read_us = decode_us = read_bytes = 0;
-    buffered_seeks = 0;
-    buffered_ms = buffered_bytes = 0;
-    reader_ended = seek_interrupt = false;
-    end_of_stream = false;
-    clock = std::max<int64_t>(0, start_ms);
-    seek_target = clock > 0 ? clock : -1;
-    discard_before = clock - 100;
-    last_publish_us = 0;
-    decoded_timestamp = 0;
-    generation = 0;
-    demux_generation = 0;
-    awaiting_first_frame = true;
-    rotation = 0;
-    std::promise<int> initialized;
-    auto result = initialized.get_future();
-    worker = std::thread([this, url, authorization, buffer_budget, bitrate, ready = std::move(initialized)]() mutable {
-        int error = open(url, authorization, buffer_budget, bitrate);
-        ready.set_value(error);
-        if (error >= 0) {
+void VideoDecoder::open_async(const std::string &url, const std::string &authorization, int64_t buffer_budget, int64_t bitrate) {
+    open_state = State::Opening;
+    worker = std::thread([this, url, authorization, buffer_budget, bitrate] {
+        if (!stopping && open(url, authorization, buffer_budget, bitrate) >= 0 && wait_for_playback()) {
             reader = std::thread(&VideoDecoder::read_loop, this);
             decode_loop();
-            stopping = true;
-            wake.notify_all();
+            request_stop();
             reader.join();
         }
         close();
+        open_state = State::Closed;
     });
-    return result.get();
+}
+
+bool VideoDecoder::wait_for_playback() {
+    std::unique_lock<std::mutex> lock(mutex);
+    open_state = State::Ready;
+    wake.wait(lock, [this] { return stopping || playback_requested; });
+    return !stopping;
+}
+
+void VideoDecoder::begin_playback(int64_t start_ms) {
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        clock = start_ms;
+        seek_target = clock > 0 ? clock : -1;
+        discard_before = clock - 100;
+        playback_requested = true;
+    }
+    wake.notify_all();
 }
 
 void VideoDecoder::close() {
@@ -276,9 +256,13 @@ void VideoDecoder::close() {
     avformat_close_input(&input);
 }
 
-void VideoDecoder::stop() {
-    stopping = true;
+void VideoDecoder::request_stop() {
+    { std::lock_guard<std::mutex> lock(mutex); stopping = true; }
     wake.notify_all();
+}
+
+void VideoDecoder::stop() {
+    request_stop();
     if (worker.joinable()) worker.join();
     std::lock_guard<std::mutex> lock(mutex);
     clear_packets();

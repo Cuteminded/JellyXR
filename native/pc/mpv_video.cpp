@@ -71,21 +71,11 @@ JellyXRMpv::~JellyXRMpv() {
     shutdown();
 }
 
-String JellyXRMpv::initialize(int64_t start_ms, bool allow_gpu_rendering) {
+String JellyXRMpv::initialize(bool use_opengl) {
     log_video_stats = OS::get_singleton()->get_environment("JELLYXR_VIDEO_STATS") == "1";
     last_diagnostics_time = playback_time_ms();
     player = mpv_create();
     if (!player) return "Could not create the PC video decoder.";
-    const int64_t buffer_budget = PlaybackBuffer::memory_budget(available_ram());
-    const bool use_opengl = allow_gpu_rendering && hardware_opengl_available();
-    if (allow_gpu_rendering && DisplayServer::get_singleton()->get_name() != "headless" &&
-            RenderingServer::get_singleton()->get_current_rendering_driver_name() == "vulkan") {
-        vulkan_renderer.instantiate();
-        if (vulkan_renderer->start(current_url, current_authorization, start_ms, buffer_budget, current_bitrate) < 0) {
-            vulkan_renderer->stop();
-            vulkan_renderer.unref();
-        }
-    }
     const bool separate_audio = vulkan_renderer.is_valid() && vulkan_renderer->has_audio();
     mpv_buffer = PlaybackBuffer::for_stream(separate_audio ? PlaybackBuffer::audio_budget(buffer_budget) : buffer_budget,
         separate_audio ? 0 : current_bitrate);
@@ -114,6 +104,7 @@ String JellyXRMpv::initialize(int64_t start_ms, bool allow_gpu_rendering) {
     }
     double initial_volume = volume * 100.0;
     int error = mpv_set_option(player, "volume", MPV_FORMAT_DOUBLE, &initial_volume);
+    if (error >= 0 && paused) error = mpv_set_option_string(player, "pause", "yes");
     if (error >= 0) error = mpv_initialize(player);
     if (error >= 0 && use_opengl) {
         gl_renderer.instantiate();
@@ -145,48 +136,71 @@ String JellyXRMpv::open_stream(String url, String authorization, int64_t start_m
     current_url = url;
     current_authorization = authorization;
     current_bitrate = bitrate;
-    String error = initialize(start_ms, allow_gpu_rendering);
+    position = std::max<int64_t>(0, start_ms);
+    duration = 0;
+    buffer_budget = PlaybackBuffer::memory_budget(available_ram());
+    if (allow_gpu_rendering && DisplayServer::get_singleton()->get_name() != "headless" &&
+            RenderingServer::get_singleton()->get_current_rendering_driver_name() == "vulkan") {
+        opening_renderer.instantiate();
+        opening_renderer->prepare_device();
+        set_process(true);
+        return "";
+    }
+    return finish_open(allow_gpu_rendering && hardware_opengl_available());
+}
+
+void JellyXRMpv::poll_vulkan_open() {
+    const auto state = opening_renderer->poll_open(current_url, current_authorization, buffer_budget, current_bitrate);
+    if (state == VideoDecoder::State::Idle || state == VideoDecoder::State::Opening) return;
+    // A failed Vulkan open leaves mpv responsible for both video and audio.
+    if (state == VideoDecoder::State::Ready) vulkan_renderer = opening_renderer;
+    opening_renderer.unref();
+    String error = finish_open(false);
+    if (!error.is_empty()) emit_signal("failed", error);
+}
+
+String JellyXRMpv::finish_open(bool use_opengl) {
+    String error = initialize(use_opengl);
+    if (error.is_empty() && !uses_video_clock()) error = load_file();
     if (!error.is_empty()) {
         shutdown();
         return error;
     }
+    if (vulkan_renderer.is_valid()) vulkan_renderer->begin_playback(position);
     if (uses_video_clock()) {
-        position = std::max<int64_t>(0, start_ms);
         duration = vulkan_renderer->duration_ms();
         video_clock_origin = playback_time_ms() - position;
-        active = true;
-        set_process(true);
-        return "";
+    } else {
+        audio_clock.reset(position, playback_time_ms());
     }
-    auto header = (String("Authorization: ") + authorization).utf8();
-    mpv_node entry{};
-    entry.format = MPV_FORMAT_STRING;
-    entry.u.string = const_cast<char *>(header.get_data());
-    mpv_node_list list{};
-    list.num = authorization.is_empty() ? 0 : 1;
-    list.values = &entry;
-    mpv_node headers{};
-    headers.format = MPV_FORMAT_NODE_ARRAY;
-    headers.u.list = &list;
-    int result = mpv_set_property(player, "http-header-fields", MPV_FORMAT_NODE, &headers);
-    auto start = String::num(double(std::max<int64_t>(0, start_ms)) / 1000.0, 3).utf8();
-    if (result >= 0) result = mpv_set_option_string(player, "start", start.get_data());
-    auto address = url.utf8();
-    const char *command[] = {"loadfile", address.get_data(), "replace", nullptr};
-    if (result >= 0) result = mpv_command_async(player, 1, command);
-    if (result < 0) {
-        shutdown();
-        return String("Could not open the video: ") + mpv_error_string(result);
-    }
-    position = std::max<int64_t>(0, start_ms);
-    audio_clock.reset(position, playback_time_ms());
-    duration = 0;
     active = true;
     set_process(true);
     return "";
 }
 
+String JellyXRMpv::load_file() {
+    auto header = (String("Authorization: ") + current_authorization).utf8();
+    mpv_node entry{};
+    entry.format = MPV_FORMAT_STRING;
+    entry.u.string = const_cast<char *>(header.get_data());
+    mpv_node_list list{};
+    list.num = current_authorization.is_empty() ? 0 : 1;
+    list.values = &entry;
+    mpv_node headers{};
+    headers.format = MPV_FORMAT_NODE_ARRAY;
+    headers.u.list = &list;
+    int result = mpv_set_property(player, "http-header-fields", MPV_FORMAT_NODE, &headers);
+    auto start = String::num(double(position) / 1000.0, 3).utf8();
+    if (result >= 0) result = mpv_set_option_string(player, "start", start.get_data());
+    auto address = current_url.utf8();
+    const char *command[] = {"loadfile", address.get_data(), "replace", nullptr};
+    if (result >= 0) result = mpv_command_async(player, 1, command);
+    if (result < 0) return String("Could not open the video: ") + mpv_error_string(result);
+    return "";
+}
+
 void JellyXRMpv::set_paused(bool value) {
+    if (opening_renderer.is_valid()) { paused = value; return; }
     if (!player || !active) return;
     if (uses_video_clock()) {
         if (!paused && video_clock_started && !seeking) position = int64_t(playback_time_ms() - video_clock_origin);
@@ -209,6 +223,7 @@ void JellyXRMpv::set_volume(double level) {
 }
 
 void JellyXRMpv::seek_to(int64_t milliseconds) {
+    if (opening_renderer.is_valid()) { position = std::max<int64_t>(0, milliseconds); return; }
     if (!player || !active) return;
     seeking = true;
     audio_clock.reset(std::max<int64_t>(0, milliseconds), playback_time_ms());
@@ -228,7 +243,7 @@ int64_t JellyXRMpv::position_ms() const { return position; }
 int64_t JellyXRMpv::duration_ms() const { return duration; }
 
 bool JellyXRMpv::is_buffering() const {
-    return active && (buffering || video_buffering || seeking);
+    return opening_renderer.is_valid() || (active && (buffering || video_buffering || seeking));
 }
 
 bool JellyXRMpv::uses_video_clock() const {
@@ -236,6 +251,7 @@ bool JellyXRMpv::uses_video_clock() const {
 }
 
 String JellyXRMpv::rendering_backend() const {
+    if (opening_renderer.is_valid()) return "vulkan";
     if (!player) return "none";
     if (vulkan_renderer.is_valid()) return "vulkan";
     return gl_renderer.is_valid() ? "opengl" : "software";
@@ -246,6 +262,7 @@ Dictionary JellyXRMpv::playback_diagnostics() const {
     values["renderer"] = rendering_backend();
     values["version"] = "vulkan-paced-yuv-2";
     values["audio_position_ms"] = position;
+    if (opening_renderer.is_valid()) return values;
     values["mpv_read_ahead_target_ms"] = mpv_buffer.ahead_ms;
     values["mpv_read_ahead_limit_bytes"] = int64_t(mpv_buffer.ahead_bytes);
     values["mpv_back_buffer_limit_bytes"] = int64_t(mpv_buffer.back_bytes);
@@ -304,7 +321,12 @@ void JellyXRMpv::shutdown() {
     video_buffer_count = 0;
     seeking = false;
     video_clock_started = false;
-    set_process(false);
+    if (opening_renderer.is_valid()) {
+        opening_renderer->cancel_open();
+        if (!opening_renderer->can_release()) cancelled_opens.push_back(opening_renderer);
+        opening_renderer.unref();
+    }
+    set_process(!cancelled_opens.empty());
     if (vulkan_renderer.is_valid()) {
         vulkan_renderer->stop();
         vulkan_renderer.unref();
@@ -418,6 +440,12 @@ void JellyXRMpv::update_property(const mpv_event &event) {
 }
 
 void JellyXRMpv::_process(double) {
+    if (!cancelled_opens.empty()) {
+        auto finished = [](const Ref<RenderVulkan> &renderer) { return renderer->can_release(); };
+        cancelled_opens.erase(std::remove_if(cancelled_opens.begin(), cancelled_opens.end(), finished), cancelled_opens.end());
+        if (cancelled_opens.empty() && opening_renderer.is_null() && !active) set_process(false);
+    }
+    if (opening_renderer.is_valid()) { poll_vulkan_open(); return; }
     if (!player || !active) return;
     if (vulkan_renderer.is_valid() && vulkan_renderer->error() < 0) { fallback_to_software(); return; }
     if (gl_renderer.is_valid() && gl_renderer->error() < 0) { fallback_to_software(); return; }

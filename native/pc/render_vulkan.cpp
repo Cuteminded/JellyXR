@@ -29,7 +29,14 @@ void RenderVulkan::dispatch_sync() {
     sync_condition.notify_one();
 }
 
+void RenderVulkan::prepare_device() {
+    // Keep the renderer alive if the open is cancelled before this command runs.
+    auto initialize = +[](Ref<RenderVulkan> renderer) { renderer->initialize_on_render_thread(); };
+    RenderingServer::get_singleton()->call_on_render_thread(callable_mp_static(initialize).bind(Ref<RenderVulkan>(this)));
+}
+
 void RenderVulkan::initialize_on_render_thread() {
+    if (stopping) return;
     device = RenderingServer::get_singleton()->get_rendering_device();
     if (!device) { render_error = MPV_ERROR_UNSUPPORTED; return; }
 #ifdef _WIN32
@@ -43,6 +50,7 @@ void RenderVulkan::initialize_on_render_thread() {
     v4l2_copy_enabled = vaapi_available && OS::get_singleton()->get_environment("JELLYXR_V4L2_GPU_COPY") != "0";
     decoder.enable_v4l2_copy(v4l2_copy_enabled);
 #endif
+    device_ready = true;
 }
 
 void RenderVulkan::seek(int64_t milliseconds) {
@@ -67,12 +75,13 @@ void RenderVulkan::drain_v4l2_copies() {
 }
 #endif
 
-int RenderVulkan::start(String url, String authorization, int64_t start_ms, int64_t buffer_budget, int64_t bitrate) {
-    run_sync(&RenderVulkan::initialize_on_render_thread);
-    if (render_error < 0) return render_error;
-    decoder.set_frame_callback(wakeup, this);
-    int result = decoder.start(url.utf8().get_data(), authorization.utf8().get_data(), start_ms, buffer_budget, bitrate);
-    return result < 0 ? MPV_ERROR_LOADING_FAILED : 0;
+VideoDecoder::State RenderVulkan::poll_open(const String &url, const String &authorization, int64_t buffer_budget, int64_t bitrate) {
+    if (render_error < 0) return VideoDecoder::State::Closed;
+    if (device_ready && decoder.state() == VideoDecoder::State::Idle) {
+        decoder.set_frame_callback(wakeup, this);
+        decoder.open_async(url.utf8().get_data(), authorization.utf8().get_data(), buffer_budget, bitrate);
+    }
+    return decoder.state();
 }
 
 void RenderVulkan::destroy_textures() {
