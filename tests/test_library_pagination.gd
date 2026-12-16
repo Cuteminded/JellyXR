@@ -70,6 +70,7 @@ func run_checks() -> void:
 	bar.value = bar.max_value - bar.page
 	await settle()
 	check(api.calls.size() == 3 and library.offset == 48, "A failed page must stop automatic retries and preserve titles.")
+	check(library.has_more and not library.busy, "A failed request leaves the next page available for retry.")
 	var retry: Button = library.content.get_child(library.content.get_child_count() - 1)
 	check(retry.text == "Retry", "A failed page must offer Retry.")
 	retry.pressed.emit()

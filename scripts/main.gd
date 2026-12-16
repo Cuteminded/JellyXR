@@ -145,7 +145,6 @@ func _start(item: Dictionary, from_start: bool = false) -> void:
 		return
 	var generation := await _finish_playback(StopReason.REPLACE)
 	if generation != media_generation: return
-	display.reset_video()
 	status.text = "Preparing playback..."
 	var selected := item
 	if not item.has("MoviePartItems") and (MovieParts.is_multipart(item) or (item.get("Type", "") in ["Movie", "Video"] and not requested_source.is_empty())):
@@ -281,6 +280,7 @@ func _reset_playback() -> void:
 	world.player_loading.hide()
 	player_overlay.hide()
 	screen.hide()
+	display.reset_video()
 
 func _ended() -> void:
 	if not playback.active: return

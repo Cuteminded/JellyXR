@@ -73,6 +73,7 @@ func run_checks() -> void:
 	app.add_child(video)
 	app.playback.video = video
 	check_projection_window_position(app)
+	await check_panoramic_stop(app)
 	app.settings.environment = "Theatre"
 	app.display.change_environment()
 	app.screen.show()
@@ -190,6 +191,23 @@ func check_projection_window_position(app: Node) -> void:
 	app.world.camera.global_transform = viewer_transform
 	app.display.recenter()
 	app.display.projection_overridden = false
+
+func check_panoramic_stop(app: Node) -> void:
+	for environment in ["Void", "Passthrough"]:
+		app.settings.environment = environment
+		app.display.change_environment()
+		for path in ["Beach.VR180.mp4", "Beach.360.mp4"]:
+			var placement: Transform3D = app.screen.global_transform
+			await app._play_stream("", {"Path": path}, 0)
+			check(app.world.panoramic, "Panoramic playback starts in " + environment)
+			app.world.camera.rotate_y(0.4)
+			await app._stop(false)
+			check(not app.world.panoramic and app.screen.mesh != null, "Stopping restores screen mode in " + environment)
+			check(app.screen.global_transform.is_equal_approx(placement), "Stopping preserves floating screen placement")
+			app.navigation.show_settings()
+			var view: SettingsView = app.page.get_child(0)
+			for row in view.screen_dimensions.get_children():
+				check(row.get_child(1).editable, "Screen sliders are editable in %s after stopping %s" % [environment, path])
 
 func check_panoramic_controls(app: Node) -> void:
 	for projection in [VideoProjection.Mode.EQUIRECTANGULAR_180, VideoProjection.Mode.EQUIRECTANGULAR]:

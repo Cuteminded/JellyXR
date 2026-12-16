@@ -2,6 +2,7 @@ class_name PlaybackSession
 extends Node
 
 signal failed(message: String)
+signal retrying_transcode
 signal stream_ready(url: String, source: Dictionary, start_ms: int)
 signal reporting_failed(message: String)
 signal cleanup_finished
@@ -31,6 +32,7 @@ var subtitle_index := -1
 var burn_subtitles := false
 var generation := 0
 var _pending_stops := 0
+var _encoding_cleanup_pending := false
 
 func open(selected: Dictionary, transcode: bool = false, continuing: bool = false) -> void:
 	generation += 1
@@ -50,6 +52,7 @@ func open(selected: Dictionary, transcode: bool = false, continuing: bool = fals
 		active_transcode_resolution = settings.transcode_resolution if settings != null else 1080
 		active_transcode_max_fps = settings.transcode_max_fps if settings != null else JellyXRSettings.DEFAULT_TRANSCODE_MAX_FPS
 	started = false
+	_encoding_cleanup_pending = false
 	var use_transcode := transcode or burn_subtitles or active_playback_mode == "transcoded"
 	var original := active_playback_mode == "original"
 	var video_stream := _source_video(_selected_source(continuing))
@@ -139,6 +142,7 @@ func open(selected: Dictionary, transcode: bool = false, continuing: bool = fals
 		var resolved_library := await resolve_library(_library_item_id(), ["movies", "tvshows"])
 		if current != generation: return
 		library_id = resolved_library
+	_encoding_cleanup_pending = method != "DirectPlay" and not session_id.is_empty()
 	stream_ready.emit(url, source, start_ms)
 
 func _library_item_id() -> String:
@@ -302,6 +306,7 @@ func retry_transcode() -> void:
 		return
 	fallback_attempted = true
 	var current := generation
+	retrying_transcode.emit()
 	await finish_reporting()
 	if current == generation: await open(item, true, true)
 
@@ -317,25 +322,32 @@ func wait_for_cleanup() -> void:
 func report(event: String, paused: bool = false) -> void:
 	if session_id.is_empty(): return
 	if event == "Playing": started = true
-	if not started: return
-	var current := generation
+	if event != "Stopped":
+		if started: await _send_report(event, paused)
+		return
+	if not started and not _encoding_cleanup_pending: return
+	var was_started := started
+	started = false
+	_encoding_cleanup_pending = false
 	var client := api
 	var server := client.server
 	var user := client.user_id
 	var cleanup_path := ""
-	if event == "Stopped":
-		started = false
-		if method != "DirectPlay":
-			cleanup_path = "/Videos/ActiveEncodings" + client.query({"DeviceId": client.device_id, "PlaySessionId": session_id})
+	if method != "DirectPlay":
+		cleanup_path = "/Videos/ActiveEncodings" + client.query({"DeviceId": client.device_id, "PlaySessionId": session_id})
+	if was_started: await _send_report(event, paused)
+	if not cleanup_path.is_empty() and client.server == server and client.user_id == user:
+		await client.request(cleanup_path, HTTPClient.METHOD_DELETE)
+
+func _send_report(event: String, paused: bool) -> void:
+	var current := generation
 	var path := "/Sessions/Playing" + ("/" + event if event != "Playing" else "")
 	var body := _report_body(paused)
-	var result := await client.request(path, HTTPClient.METHOD_POST, body)
+	var result := await api.request(path, HTTPClient.METHOD_POST, body)
 	if not result.ok:
 		var message := "Jellyfin playback report (%s) failed: %s" % [event, result.get("error", "Unknown error.")]
 		push_warning(message)
 		if current == generation and session_id == body.PlaySessionId: reporting_failed.emit(message)
-	if not cleanup_path.is_empty() and client.server == server and client.user_id == user:
-		await client.request(cleanup_path, HTTPClient.METHOD_DELETE)
 
 func _report_body(paused: bool) -> Dictionary:
 	var body := {

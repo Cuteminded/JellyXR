@@ -27,6 +27,7 @@ var offset := 0
 var search := ""
 var generation := 0
 var busy := false
+var retry_pending := false
 var has_more := false
 var scroll: ScrollContainer
 var grid: LibraryGrid
@@ -149,11 +150,12 @@ func refresh(term: String = "", saved: Dictionary = {}) -> void:
 func _more(current: int) -> void:
 	if busy or current != generation: return
 	busy = true
-	has_more = false
+	retry_pending = false
 	var result := await _fetch_page()
 	if current != generation: return
 	if not result.ok:
 		busy = false
+		retry_pending = true
 		if offset == 0 or restore_scroll >= 0: loading_changed.emit(false)
 		status.emit(result.error)
 		var retry := Widgets.button("Retry", func(): pass, content)
@@ -163,10 +165,12 @@ func _more(current: int) -> void:
 			_more(current))
 		return
 	var items: Array = result.data.get("Items", [])
-	if offset == 0: _start_grid(items)
+	var first_page := offset == 0
+	if first_page: _start_grid(items)
 	grid.append_items(items)
-	if offset == 0 and restore_scroll < 0: loading_changed.emit(false)
 	offset = int(result.data.get("NextStartIndex", offset + items.size()))
+	has_more = not items.is_empty() and offset < int(result.data.get("TotalRecordCount", offset))
+	if first_page and restore_scroll < 0: loading_changed.emit(false)
 	var noun := "items" if folder_mode or collection_mode else "titles"
 	if collection_mode and folder_path.is_empty(): noun = "collections"
 	var empty := "No favourites yet." if favourites_only and search.is_empty() else "No matching %s." % noun
@@ -174,7 +178,6 @@ func _more(current: int) -> void:
 		empty = "No collections yet." if folder_path.is_empty() else "No supported items in this collection."
 	var loaded_count := grid.items.size()
 	status.emit("%d %s loaded" % [loaded_count, noun] if loaded_count > 0 else empty)
-	has_more = not items.is_empty() and offset < int(result.data.get("TotalRecordCount", offset))
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if current != generation: return
@@ -226,7 +229,7 @@ func _choose_hero(items: Array) -> Dictionary:
 	return chosen
 
 func _check_more() -> void:
-	if busy or not has_more or not is_inside_tree(): return
+	if busy or retry_pending or not has_more or not is_inside_tree(): return
 	if restore_scroll >= 0:
 		_more(generation)
 		return

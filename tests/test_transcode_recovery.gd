@@ -3,8 +3,8 @@ extends SceneTree
 class FixtureApi extends JellyfinClient:
 	var reports: Array[Dictionary] = []
 	var progress_during_stop: Callable
-	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, body: Dictionary = {}) -> Dictionary:
-		reports.append({"path": path, "body": body.duplicate(true)})
+	func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, body: Dictionary = {}) -> Dictionary:
+		reports.append({"path": path, "method": method, "body": body.duplicate(true)})
 		if path == "/Sessions/Playing/Stopped":
 			progress_during_stop.call()
 			await get_tree().process_frame
@@ -14,11 +14,13 @@ class FixtureVideo extends VideoBackend:
 	var position := 0
 	var opened_at := -1
 	var decode_rejected := false
+	var stops := 0
 	func available() -> bool: return true
 	func position_ms() -> int: return position
 	func active_decode_support() -> DecodeSupport:
 		return DecodeSupport.UNSUPPORTED if decode_rejected else DecodeSupport.UNKNOWN
 	func stop() -> void:
+		stops += 1
 		position = 0
 		paused = false
 		decode_rejected = false
@@ -53,6 +55,7 @@ func run_checks() -> void:
 	app.playback.video = video
 	app.playback.session.api = api
 	app.playback.session.video_backend = video
+	video.failed.connect(app.playback.video_failed)
 	for sample in [[true, 123456, 300000000, 1234560000], [false, 0, 900000000, 900000000]]:
 		api.reports.clear()
 		app.playback.session.item = {"Id": "movie", "UserData": {"PlaybackPositionTicks": 300000000}}
@@ -80,12 +83,44 @@ func run_checks() -> void:
 		check(app.playback.session.position_ticks == sample[3], "Loading the replacement stream does not overwrite its resume position")
 		if sample[0]:
 			check(api.reports[0].body.PositionTicks == sample[3], "The stopped report records the position before the decoder resets")
+	await check_terminal_failures(app, api, video)
 	await check_rejected_replacement(app, api, video)
 	app.playback.state = app.playback.PlaybackState.IDLE
 	app.queue_free()
 	await process_frame
 	print("Transcode recovery checks: ", "PASS" if failures == 0 else str(failures) + " failures")
 	quit(1 if failures else 0)
+
+func check_terminal_failures(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
+	var session: PlaybackSession = app.playback.session
+	api.reports.clear()
+	video.stops = 0
+	video.failed.emit("Fallback failed before the first frame")
+	check(app.playback.state == app.playback.PlaybackState.FAILED, "A rejected fallback ends recovery")
+	check(api.reports.size() == 1 and is_encoding_cleanup(api.reports[0]), "An unprepared fallback releases its encoding without reporting playback")
+	check(video.stops == 1, "A rejected fallback closes the decoder once")
+	await session.finish_reporting()
+	check(api.reports.size() == 1, "Repeated cleanup cannot release the same encoding twice")
+	for original in [true, false]:
+		session.active_playback_mode = "original" if original else "auto"
+		session.method = "DirectPlay" if original else "Transcode"
+		app.playback.state = app.playback.PlaybackState.PREPARING
+		app.playback.video_prepared()
+		api.reports.clear()
+		video.stops = 0
+		video.position = 12345
+		video.failed.emit("Decoder failed during playback")
+		await session.wait_for_cleanup()
+		await process_frame
+		check(app.playback.state == app.playback.PlaybackState.FAILED and video.stops == 1, "Terminal failure stops the decoder once")
+		check(api.reports.size() == (1 if original else 2), "Terminal failure never retries playback")
+		if api.reports.is_empty(): continue
+		var report: Dictionary = api.reports[0]
+		check(report.path == "/Sessions/Playing/Stopped" and report.body.PositionTicks == 123450000, "Terminal failure reports the final position")
+		if not original: check(is_encoding_cleanup(api.reports.back()), "Failed transcoding releases the encoding after Stopped")
+
+func is_encoding_cleanup(request: Dictionary) -> bool:
+	return request.method == HTTPClient.METHOD_DELETE and request.path.begins_with("/Videos/ActiveEncodings?") and "PlaySessionId=recovered" in request.path
 
 func check_rejected_replacement(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
 	api.reports.clear()
@@ -106,6 +141,6 @@ func check_rejected_replacement(app: Node, api: FixtureApi, video: FixtureVideo)
 	app._process(0.25)
 	app._process(0.25)
 	check(app.playback.state == app.playback.PlaybackState.RECOVERING and app.playback.session.method == "Transcode", "Hardware rejection before the first frame triggers recovery")
-	check(api.reports.size() == 3 and video.opened_at == 42000, "Only one fallback request is made at the paused position")
+	check(api.reports.size() == 4 and is_encoding_cleanup(api.reports[2]) and video.opened_at == 42000, "Recovery releases the rejected remux before retrying once at the paused position")
 	app.playback.video_prepared()
 	check(video.paused and app.playback.state == app.playback.PlaybackState.PAUSED, "Recovery preserves the paused state")

@@ -3,13 +3,13 @@ extends SceneTree
 class FixtureApi extends JellyfinClient:
 	var calls: Array = []
 	var fail_next := false
-	var wait_next := false
+	var pause_at_offset := -1
 	signal release_request
 
 	func folder_items(term: String = "", start: int = 0, parent: String = "") -> Dictionary:
 		calls.append([term, start, parent])
-		if wait_next:
-			wait_next = false
+		if start == pause_at_offset:
+			pause_at_offset = -1
 			await release_request
 		else:
 			await get_tree().process_frame
@@ -53,16 +53,19 @@ func run_checks() -> void:
 	assert(view.path_label.text == "Home videos / Trips" and not view.up_button.disabled)
 	view.grid.get_child(1).pressed.emit()
 	assert(selected.back().Id == "song", "Music videos still open their details")
+	api.pause_at_offset = 1
 	view.grid.get_child(0).pressed.emit()
 	await settle()
 	assert(view.path_label.text == "Home videos / Trips / Mountains")
+	assert(view.busy and api.calls.back() == ["", 1, "album"])
 	var sequence := PhotoSequence.new()
 	sequence.capture(view, view.grid.get_child(0).item)
 	assert(sequence.folder_mode and sequence.library_id == "library" and sequence.parent_id == "album")
-	sequence.items = [sequence.items[0]]
-	sequence.offset = 1
-	sequence.has_more = true
+	assert(sequence.can_next(), "Next stays available while the library loads the next album page")
+	api.release_request.emit()
+	await settle()
 	assert((await sequence.step(1, api)).item.Id == "next-photo")
+	assert(not sequence.can_next(), "Next is disabled at the end of the album")
 	assert(api.calls.back() == ["", 1, "album"], "Photo pagination stays in the selected album")
 	view.refresh("holiday")
 	await settle()
@@ -78,7 +81,7 @@ func run_checks() -> void:
 	view.content.get_child(0).pressed.emit()
 	await settle()
 	assert(view.grid.get_child_count() == 2 and view.parent_id() == "folder")
-	api.wait_next = true
+	api.pause_at_offset = 0
 	view.refresh("stale")
 	view.go_up()
 	await settle()

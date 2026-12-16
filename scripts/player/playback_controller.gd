@@ -36,6 +36,7 @@ func setup(parent: Node, api: JellyfinClient, settings: JellyXRSettings) -> void
 	parent.add_child(video)
 	parent.add_child(subtitles)
 	session.failed.connect(failed.emit)
+	session.retrying_transcode.connect(_begin_recovery)
 	session.reporting_failed.connect(status_changed.emit)
 	video.failed.connect(video_failed)
 	video.prepared.connect(video_prepared)
@@ -133,12 +134,14 @@ func video_failed(message: String) -> void:
 		failed.emit(message)
 		return
 	status_changed.emit(message)
+	await session.retry_transcode()
+
+func _begin_recovery() -> void:
 	var was_ready := ready
 	if was_ready: pause_on_ready = video.paused
 	state = PlaybackState.RECOVERING
 	timeline_changed.emit()
 	reporting.close_decoder(session, video, was_ready)
-	await session.retry_transcode()
 
 func update(delta: float) -> void:
 	if not active: return
