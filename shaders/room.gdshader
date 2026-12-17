@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, fog_disabled;
+render_mode unshaded, cull_back, fog_disabled;
 
 #include "room_surface.gdshaderinc"
 

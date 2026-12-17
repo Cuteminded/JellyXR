@@ -14,20 +14,16 @@ func _furnish(g: RoomMesh) -> void:
 	screen_size = Vector2(3.24, 1.8225)
 	screen_position = Vector3(0, 0.32, -3.85)
 	rng.seed = 734
-	_interior(g)
-	_media_wall(g)
-	_shelves(g)
-	_window(g)
 	_seating(g)
 	_table(g)
 	_lamp(g)
+	_shelves(g)
+	_window(g)
 	_tree(g, Vector3(2.22, -1.19, -3.39))
+	_media_wall(g)
+	_interior(g)
 
 func _interior(g: RoomMesh) -> void:
-	g.box(Vector3(0.7, -1.26, -0.5), Vector3(7.5, 0.12, 7.6), WALNUT, Finish.WOOD)
-	g.box(Vector3(0.7, 2.08, -0.5), Vector3(7.5, 0.14, 7.6), Color("99806b"))
-	g.box(Vector3(0.88, 0.39, 3.2), Vector3(7.5, 3.3, 0.18), STONE, Finish.STONE)
-	g.box(Vector3(4.3, 0.39, -0.5), Vector3(0.2, 3.3, 7.6), Color("77564a"), Finish.WOOD)
 	g.box(Vector3(0, -1.18, -1.29), Vector3(4.5, 0.03, 2.96), Color("907364"), Finish.FABRIC)
 	for i in 12:
 		g.box(Vector3(4.14, 0.4, -3.9 + i * 0.18), Vector3(0.13, 3.2, 0.12), OAK, Finish.WOOD)
@@ -42,10 +38,12 @@ func _interior(g: RoomMesh) -> void:
 		g.glow(Vector3(x, 1.41, 2.9), Vector3.RIGHT * 1.95, Vector3.UP * 3.5, Color("7a4222"))
 	g.box(Vector3(0.6, -0.68, 2.88), Vector3(5, 0.93, 0.44), WALNUT, Finish.WOOD)
 	g.box(Vector3(0.6, -0.2, 2.86), Vector3(5.1, 0.06, 0.54), OAK, Finish.WOOD)
+	g.box(Vector3(0.7, -1.26, -0.5), Vector3(7.5, 0.12, 7.6), WALNUT, Finish.WOOD)
+	g.box(Vector3(0.7, 2.08, -0.5), Vector3(7.5, 0.14, 7.6), Color("99806b"))
+	g.box(Vector3(0.88, 0.39, 3.2), Vector3(7.5, 3.3, 0.18), STONE, Finish.STONE)
+	g.box(Vector3(4.3, 0.39, -0.5), Vector3(0.2, 3.3, 7.6), Color("77564a"), Finish.WOOD)
 
 func _media_wall(g: RoomMesh) -> void:
-	g.box(Vector3(0.88, 0.4, -4.25), Vector3(7.4, 3.24, 0.18), OAK, Finish.WOOD)
-	g.box(Vector3(0, 0.39, -4.08), Vector3(3.91, 3.22, 0.18), STONE, Finish.STONE)
 	for side in [-1, 1]:
 		for i in 7:
 			g.box(Vector3(side * (2.03 + i * 0.115), 0.4, -4.076), Vector3(3.2, 0.105, 0.06), OAK, Finish.WOOD, Basis(Vector3.BACK, PI / 2))
@@ -60,6 +58,8 @@ func _media_wall(g: RoomMesh) -> void:
 	g.cushion(Vector3(0, -0.707, -3.7), Vector3(1.26, 0.115, 0.17), 0.024, Color("232026"))
 	for side in [-1, 1]:
 		g.cushion(Vector3(side * 1.81, -0.58, -3.74), Vector3(0.23, 0.37, 0.22), 0.024, Color("1a191e"))
+	g.box(Vector3(0, 0.39, -4.08), Vector3(3.91, 3.22, 0.18), STONE, Finish.STONE)
+	g.box(Vector3(0.88, 0.4, -4.25), Vector3(7.4, 3.24, 0.18), OAK, Finish.WOOD)
 
 func _shelves(g: RoomMesh) -> void:
 	for x in [2.67, 4.12]:

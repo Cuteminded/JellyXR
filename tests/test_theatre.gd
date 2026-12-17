@@ -17,6 +17,7 @@ func check(condition: bool, message: String) -> void:
 		push_error(message)
 
 func run_checks() -> void:
+	check_face_winding()
 	for environment in JellyXRSettings.ROOMS:
 		var room := ViewingRoom.create(environment)
 		root.add_child(room)
@@ -29,6 +30,28 @@ func run_checks() -> void:
 	await check_saved_rooms()
 	print("Viewing room failures: ", failures)
 	quit(1 if failures else 0)
+
+func check_face_winding() -> void:
+	var solids := RoomMesh.new()
+	solids.box(Vector3.ZERO, Vector3.ONE, Color.WHITE)
+	solids.cushion(Vector3.ZERO, Vector3.ONE, 0.1, Color.WHITE)
+	solids.cylinder(Vector3.ZERO, 0.5, 0.25, 1.0, Color.WHITE)
+	var arrays := solids.surface.commit_to_arrays()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in range(0, indices.size(), 3):
+		var a := vertices[indices[i]]
+		var b := vertices[indices[i + 1]]
+		var c := vertices[indices[i + 2]]
+		check((c - a).cross(b - a).dot(a) > 0, "Solid triangle %d faces outward." % (i / 3))
+	var sheet := RoomMesh.new()
+	sheet.quad(Vector3.ZERO, Vector3.RIGHT, Vector3.RIGHT + Vector3.UP, Vector3.UP, Color.WHITE)
+	var faces := sheet.surface.commit().get_faces()
+	check(faces.size() == 12, "Thin room surfaces keep both sides.")
+	for i in [0, 3]:
+		var front := Plane(faces[i], faces[i + 1], faces[i + 2])
+		var back := Plane(faces[i + 6], faces[i + 7], faces[i + 8])
+		check(front.normal == -back.normal, "Thin surfaces have opposite winding on each side.")
 
 func check_geometry(room: ViewingRoom, environment: String) -> void:
 	var seats := 0

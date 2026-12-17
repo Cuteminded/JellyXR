@@ -21,6 +21,7 @@ func build() -> void:
 	room_material.shader = preload("res://shaders/room.gdshader")
 	glow_material.shader = preload("res://shaders/room_glow.gdshader")
 	var geometry := RoomMesh.new()
+	# Build foreground objects first so depth testing skips hidden wall and floor pixels.
 	_furnish(geometry)
 	geometry.commit(self)
 	screen_frame = MeshInstance3D.new()

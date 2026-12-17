@@ -7,13 +7,13 @@ const WOOD := Color("54322a")
 func _furnish(g: RoomMesh) -> void:
 	screen_size = Vector2(11.4, 5.5)
 	screen_position = Vector3(0, 1.3, -11.3)
+	_rows(g)
+	_stage(g)
+	_walls(g)
 	g.box(Vector3(0, 1.4, -12), Vector3(18, 8, 0.3), Color("08080e"))
 	g.box(Vector3(0, 1.4, 10), Vector3(18, 8, 0.3), NAVY)
 	g.box(Vector3(0, 5.45, -1), Vector3(18, 0.2, 22), Color("303247"))
 	g.box(Vector3(0, FLOOR - 0.1, -1), Vector3(18, 0.2, 22), Color("421729"), Finish.CARPET)
-	_stage(g)
-	_walls(g)
-	_rows(g)
 
 func _stage(g: RoomMesh) -> void:
 	for step in 3:
@@ -40,7 +40,6 @@ func _stage(g: RoomMesh) -> void:
 
 func _walls(g: RoomMesh) -> void:
 	for side: int in [-1, 1]:
-		g.box(Vector3(side * 8.9, 1.4, -1), Vector3(0.2, 8, 22), NAVY)
 		for i in 7:
 			var z := -9.5 + i * 3.0
 			for j in range(-2, 3):
@@ -54,6 +53,7 @@ func _walls(g: RoomMesh) -> void:
 		for i in 4:
 			g.box(Vector3(side * (8.4 - i * 0.24), 4.97 + i * 0.1, -1), Vector3(0.32, 0.21, 22), NAVY)
 		g.glow(Vector3(side * 7.47, 5.29, -1), Vector3.RIGHT * 2.1, Vector3.BACK * 40, Color("259ed2"))
+		g.box(Vector3(side * 8.9, 1.4, -1), Vector3(0.2, 8, 22), NAVY)
 	for col in range(-5, 6):
 		g.box(Vector3(col * 1.5, 2, 9.77), Vector3(1.42, 4, 0.12), Color("313956"), Finish.FABRIC)
 		g.box(Vector3(col * 1.5, 4, 9.68), Vector3(1.42, 0.03, 0.06), BRASS)

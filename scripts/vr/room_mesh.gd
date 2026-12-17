@@ -45,11 +45,17 @@ func _vertex(point: Vector3, color: Color, uv: Vector2, finish: Finish) -> void:
 	surface.add_vertex(point)
 	vertex_count += 1
 
-func _indices(target: SurfaceTool, start: int, stride := 2) -> void:
-	for offset in [0, 1, stride, 1, stride + 1, stride]:
+func _indices(target: SurfaceTool, start: int, stride := 2, flip := false) -> void:
+	var order := [0, stride, 1, 1, stride, stride + 1] if flip else [0, 1, stride, 1, stride + 1, stride]
+	for offset in order:
 		target.add_index(start + offset)
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, finish := Finish.MATTE, end_color := Color.TRANSPARENT) -> void:
+	var start := _quad_vertices(a, b, c, d, color, finish, end_color)
+	_indices(surface, start)
+	_indices(surface, start, 2, true)
+
+func _quad_vertices(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, finish: Finish, end_color := Color.TRANSPARENT) -> int:
 	var start := vertex_count
 	var width := a.distance_to(b)
 	var height := a.distance_to(d)
@@ -58,7 +64,7 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, finish :
 	_vertex(b, color, Vector2(width, 0), finish)
 	_vertex(d, end_color, Vector2(0, height), finish)
 	_vertex(c, end_color, Vector2(width, height), finish)
-	_indices(surface, start)
+	return start
 
 func glow(center: Vector3, width: Vector3, height: Vector3, color: Color) -> void:
 	var start := light_vertices
@@ -79,7 +85,8 @@ func box(center: Vector3, size: Vector3, color: Color, finish := Finish.MATTE, r
 		for side: float in [-1, 1]:
 			var normal := rotation[axis] * side
 			var p := center + normal * half[axis]
-			quad(p - right - up, p + right - up, p + right + up, p - right + up, _shade(color, normal), finish)
+			var start := _quad_vertices(p - right - up, p + right - up, p + right + up, p - right + up, _shade(color, normal), finish)
+			_indices(surface, start, 2, side > 0)
 
 func _shade(color: Color, normal: Vector3) -> Color:
 	var light := 0.72 + normal.y * 0.32 + absf(normal.z) * 0.18
@@ -106,7 +113,7 @@ func cushion(center: Vector3, size: Vector3, radius: float, color: Color, rotati
 					var shade := _shade(color, rotation * normal)
 					shade = shade.darkened(0.35 - 0.32 * point.y / half.y)
 					_vertex(center + rotation * (base + normal * radius), shade, Vector2(point[u], point[v]), Finish.FABRIC)
-					if i < 3 and j < 3: _indices(surface, start + j * 4 + i, 4)
+					if i < 3 and j < 3: _indices(surface, start + j * 4 + i, 4, side > 0)
 
 func cylinder(center: Vector3, bottom: float, top: float, height: float, color: Color, rotation := Basis.IDENTITY, stretch := 1.0, sides := 20) -> void:
 	var up := rotation.y * height * 0.5
@@ -118,9 +125,10 @@ func cylinder(center: Vector3, bottom: float, top: float, height: float, color: 
 		var b := center - up + edge * bottom
 		var c := center + up + edge * top
 		var d := center + up + prev * top
-		quad(a, b, c, d, _shade(color, (edge + prev).normalized()))
+		var start := _quad_vertices(a, b, c, d, _shade(color, (edge + prev).normalized()), Finish.MATTE)
+		_indices(surface, start)
 		_cap(center + up, d, c, color)
-		_cap(center - up, a, b, color.darkened(0.55))
+		_cap(center - up, b, a, color.darkened(0.55))
 		prev = edge
 
 func _cap(center: Vector3, a: Vector3, b: Vector3, color: Color) -> void:

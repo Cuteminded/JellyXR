@@ -9,14 +9,10 @@ const ROW_RISE := 0.385
 func _furnish(g: RoomMesh) -> void:
 	screen_size = Vector2(20.7, 9.0)
 	screen_position = Vector3(0, 0.9, -17.5)
-	g.box(Vector3(0, 1, -18.1), Vector3(26, 13, 0.32), Color("08090d"))
-	g.box(Vector3(0, -3.98, -2.5), Vector3(26, 0.2, 31), FLOOR, Finish.FABRIC)
-	g.box(Vector3(0, 7.28, -2.5), Vector3(26, 0.2, 31), WALL)
-	g.box(Vector3(0, 1, 13), Vector3(26, 13, 0.2), WALL)
+	_stadium(g)
 	_ceiling(g)
 	_side_walls(g)
 	_back_wall(g)
-	_stadium(g)
 	for side: int in [-1, 1]:
 		for i in 7:
 			var z := -11.2 - i * 0.86
@@ -25,6 +21,10 @@ func _furnish(g: RoomMesh) -> void:
 			g.box(Vector3(x - side * 0.24, -3.52, z), Vector3(0.04, 0.075, 0.16), LIGHT)
 			g.glow(Vector3(x - side * 0.29, -3.52, z), Vector3.BACK * 1.35, Vector3.UP * 0.8, Color("f4883c"))
 			g.box(Vector3(x - side * 1.28, -3.87, z), Vector3(2.15, 0.02, 0.05), Color("86664f"))
+	g.box(Vector3(0, 1, -18.1), Vector3(26, 13, 0.32), Color("08090d"))
+	g.box(Vector3(0, -3.98, -2.5), Vector3(26, 0.2, 31), FLOOR, Finish.FABRIC)
+	g.box(Vector3(0, 7.28, -2.5), Vector3(26, 0.2, 31), WALL)
+	g.box(Vector3(0, 1, 13), Vector3(26, 13, 0.2), WALL)
 
 func _ceiling(g: RoomMesh) -> void:
 	for i in 10:
@@ -35,7 +35,6 @@ func _ceiling(g: RoomMesh) -> void:
 
 func _side_walls(g: RoomMesh) -> void:
 	for side: int in [-1, 1]:
-		g.box(Vector3(side * 12.9, 1, -2.5), Vector3(0.2, 13, 31), WALL)
 		for i in 10:
 			var z := -16.35 + i * 3.04
 			g.box(Vector3(side * 12.55, 1, z), Vector3(0.44, 11.9, 2.91), PANEL, Finish.FABRIC)
@@ -45,6 +44,7 @@ func _side_walls(g: RoomMesh) -> void:
 			var y := 0.3 + i * 0.33
 			g.box(Vector3(side * 12.04, y, z + 0.26), Vector3(0.38, 5.2, 2.03), Color("35435b"), Finish.FABRIC)
 			if i % 2 == 0: _speaker(g, Vector3(side * 11.58, y + 0.32, z + 0.26), -side * 1.32)
+		g.box(Vector3(side * 12.9, 1, -2.5), Vector3(0.2, 13, 31), WALL)
 
 func _back_wall(g: RoomMesh) -> void:
 	for i in range(-5, 6):
