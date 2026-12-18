@@ -181,6 +181,8 @@ func check_app_switching() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
+	for child in app.get_children():
+		if child is MenuFeedback: child.queue_free()
 	app.playback.video.queue_free()
 	var video := FixtureVideo.new()
 	app.add_child(video)
@@ -206,13 +208,15 @@ func check_app_switching() -> void:
 	await app.playback.select_audio(2)
 	check(api.bodies.back().AudioStreamIndex == 2 and app.playback.session.method == "DirectStream" and video.paused, "Original audio switching preserves the playback mode and pause state")
 	app.playback.session.active_playback_mode = "auto"
+	app.player_overlay.show_menu("subtitles")
+	var choices: PlayerTracksMenu = app.player_overlay.quick_access.tracks_menu
 	await app.playback.select_subtitle(5)
 	check(app.playback.session.burn_subtitles and app.playback.subtitles.index == 5 and video.paused, "Picture subtitle selection restarts playback and preserves pause")
+	check(choices.subtitle_status.text.begins_with("Picture subtitles") and not choices.retry_button.visible, "Picture subtitles explain burn-in without offering a download retry")
 	await app.playback.select_subtitle(-1)
 	check(not app.playback.session.burn_subtitles and app.playback.subtitles.index == -1 and video.paused, "Turning off burned-in subtitles reopens a stream without them")
 	check(app.playback.session.method == "DirectStream", "Removing burn-in restores video copying when the decoder accepted the original video")
 	app.player_overlay.show_menu("audio")
-	var choices: PlayerTracksMenu = app.player_overlay.quick_access.tracks_menu
 	check(not choices.buttons[2].disabled, "Track choices become available again when replacement playback is prepared")
 	api.wait_for_frame = true
 	app.playback.select_audio(2)
@@ -227,12 +231,49 @@ func check_app_switching() -> void:
 	await process_frame
 	choices.buttons[23].grab_focus()
 	for frame in range(4): await process_frame
-	check(choices.scroll_vertical > 0 and choices.buttons[23].get_global_rect().end.y <= choices.get_global_rect().end.y, "Long track lists scroll to the keyboard-focused choice")
+	check(choices.scroll.scroll_vertical > 0 and choices.buttons[23].get_global_rect().end.y <= choices.scroll.get_global_rect().end.y, "Long track lists scroll to the keyboard-focused choice")
 	check(app.player_overlay.quick_access.get_global_rect().end.y < app.player_overlay.submenu_buttons["audio"].get_global_rect().position.y, "Long track lists keep the player buttons accessible")
 	check(app.player_overlay.quick_access.get_global_rect().position.y >= 0, "The combined audio menu fits inside the player viewport with long track lists")
 	check(app.player_overlay.volume_control.is_visible_in_tree(), "Volume stays accessible while the audio track list scrolls")
+	await check_subtitle_status(app, choices)
 	app.playback.session.started = false
 	await app._stop(false)
 	check(app.playback.subtitles.index == -1 and app.subtitle_overlay.text.is_empty(), "Stopping clears subtitle display and selection")
 	app.queue_free()
 	await process_frame
+
+func check_subtitle_status(app: Node, choices: PlayerTracksMenu) -> void:
+	var server := TCPServer.new()
+	if server.listen(0, "127.0.0.1") != OK:
+		check(false, "Start a local server for delayed subtitles")
+		return
+	app.api.server = "http://127.0.0.1:%d" % server.get_local_port()
+	var track: SubtitleTrack = app.playback.subtitles
+	var streams := []
+	for index in range(24): streams.append({"Type": "Subtitle", "Index": index, "Codec": "srt"})
+	app.playback.session.source["MediaStreams"] = streams
+	app._show_tracks("Subtitle")
+	choices.buttons[3].pressed.emit()
+	for frame in range(4): await process_frame
+	check(choices.subtitle_status.text == "Loading subtitles..." and not choices.retry_button.visible, "Pending subtitles show loading feedback without a retry action")
+	track.request.request_completed.emit(HTTPRequest.RESULT_TIMEOUT, 0, PackedStringArray(), PackedByteArray())
+	for frame in range(4): await process_frame
+	check(choices.buttons[3].button_pressed and choices.subtitle_status.text == "Could not load subtitles." and choices.retry_button.is_visible_in_tree(), "A timeout shows a retry action for the selected track")
+	check(choices.subtitle_status.get_global_rect().position.y >= choices.scroll.get_global_rect().end.y and choices.size.y <= choices.maximum_height, "Subtitle feedback stays below long lists inside the menu height limit")
+	choices.retry_button.pressed.emit()
+	check(track.index == 3 and track.request != null and not choices.retry_button.visible, "Retry reloads the same subtitle track and hides the action")
+	app.player_overlay.show_menu("audio")
+	track.request.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), "WEBVTT\n".to_utf8_buffer())
+	check(not choices.subtitle_status.is_visible_in_tree(), "Subtitle failures stay out of the audio menu")
+	app.player_overlay.show_menu("subtitles")
+	check(choices.subtitle_status.text == "No readable subtitle cues were returned." and choices.retry_button.visible, "Reopening the menu shows a retry action for unreadable cues")
+	choices.retry_button.pressed.emit()
+	var previous := track.request
+	choices.buttons[7].pressed.emit()
+	previous.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 500, PackedStringArray(), PackedByteArray())
+	check(choices.buttons[7].button_pressed and choices.subtitle_status.text == "Loading subtitles...", "A cancelled request cannot overwrite the next track's status")
+	track.request.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), "WEBVTT\n\n00:01.000 --> 00:04.000\nHello".to_utf8_buffer())
+	check(choices.subtitle_status.text == "Subtitles ready" and not choices.retry_button.visible, "Readable subtitles clear the failure")
+	choices.buttons[-1].pressed.emit()
+	check(choices.subtitle_status.text == "Subtitles off" and not choices.retry_button.visible, "Turning subtitles off resets feedback")
+	server.stop()

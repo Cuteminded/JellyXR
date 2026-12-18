@@ -6,6 +6,7 @@ var cues: Array[Dictionary] = []
 var index := -1
 var delay_ms := 0
 var message := "Subtitles off"
+var load_failed := false
 var request: HTTPRequest
 var generation := 0
 
@@ -21,6 +22,7 @@ func clear() -> void:
 	cues.clear()
 	index = -1
 	message = "Subtitles off"
+	load_failed = false
 	changed.emit()
 
 func select(api: JellyfinClient, item_id: String, source_id: String, selected: int) -> void:
@@ -37,20 +39,27 @@ func select(api: JellyfinClient, item_id: String, source_id: String, selected: i
 	var path := "/Videos/%s/%s/Subtitles/%d/Stream.vtt?CopyTimestamps=true&AddVttTimeMap=false" % [item_id.uri_encode(), source_id.uri_encode(), selected]
 	var error := request.request(api.server + path, PackedStringArray(["Authorization: " + api.authorization()]))
 	if error != OK:
-		message = "Could not request subtitles. Select the track to retry."
 		request.queue_free()
 		request = null
-		changed.emit()
+		_fail("Could not request subtitles.")
 		return
 	var response: Array = await request.request_completed
 	if current != generation: return
 	request.queue_free()
 	request = null
 	if response[0] != HTTPRequest.RESULT_SUCCESS or int(response[1]) != 200:
-		message = "Could not load subtitles. Select the track to retry."
-	else:
-		cues = parse(response[3].get_string_from_utf8())
-		message = "Subtitles ready" if not cues.is_empty() else "No readable subtitle cues were returned."
+		_fail("Could not load subtitles.")
+		return
+	cues = parse(response[3].get_string_from_utf8())
+	if cues.is_empty():
+		_fail("No readable subtitle cues were returned.")
+		return
+	message = "Subtitles ready"
+	changed.emit()
+
+func _fail(reason: String) -> void:
+	load_failed = true
+	message = reason
 	changed.emit()
 
 static func timestamp(value: String) -> int:
