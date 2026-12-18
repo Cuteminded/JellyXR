@@ -11,8 +11,22 @@ class FixtureApi extends JellyfinClient:
 	var total := 72
 	var batch_size := 24
 	var favourite_requests: Array[String] = []
+	var reloads: Array = []
+	var hold_reload := false
+	var fail_reload := false
+	var photos_only := false
+	signal release_reload
 
 	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, _body: Dictionary = {}) -> Dictionary:
+		if "Ids=" in path:
+			var ids := path.get_slice("Ids=", 1).get_slice("&", 0).uri_decode().split(",")
+			reloads.append(ids)
+			if hold_reload: await release_reload
+			await get_tree().process_frame
+			if fail_reload: return {"ok": false, "error": "Offline"}
+			var restored := []
+			for id in ids: restored.push_front(_item(int(id)))
+			return {"ok": true, "data": {"Items": restored}}
 		favourite_requests.append(path)
 		return {"ok": true, "data": {"Items": [{"Id": "saved", "Name": "Saved movie"}], "TotalRecordCount": 1}}
 
@@ -25,9 +39,16 @@ class FixtureApi extends JellyfinClient:
 		var items := []
 		if not empty_next:
 			for index in range(start, mini(start + batch_size, total)):
-				items.append({"Id": str(index), "Name": "Movie %d" % index, "ImageTags": {}})
+				items.append(_item(index))
 		empty_next = false
 		return {"ok": true, "data": {"Items": items, "TotalRecordCount": total}}
+
+	func _item(index: int) -> Dictionary:
+		var photo := photos_only or (total == 1000 and index in [0, 500, 999])
+		return {"Id": str(index), "Type": "Photo" if photo else "Movie", "Name": "Movie %d" % index, "ImageTags": {"Primary": str(index)} if total == 1000 else {}}
+
+	func details(id: String) -> Dictionary:
+		return {"ok": true, "data": _item(int(id))}
 
 var failures := 0
 
@@ -62,7 +83,7 @@ func run_checks() -> void:
 	await settle()
 	check(api.calls == [["", 0], ["", 24]], "Approaching the bottom must request the next page exactly once.")
 	check(library.offset == 48, "The next page must append its titles.")
-	check(library.grid.items.size() == 48, "All pages must append to the same poster grid.")
+	check(library.grid.cache.size() == 48, "All pages must append to the same poster grid.")
 	var previous_card := find_card(library, "23")
 	var next_card := find_card(library, "24")
 	check(is_equal_approx(previous_card.position.y, next_card.position.y), "The next page must fill the empty slot in the previous page's last row.")
@@ -83,7 +104,7 @@ func run_checks() -> void:
 	library.refresh("new")
 	await settle()
 	check(library.search == "new" and library.offset == 24, "Search must discard stale responses and reset pagination.")
-	check(library.grid.items.size() == 24, "Search must replace the old poster grid.")
+	check(library.grid.cache.size() == 24, "Search must replace the old poster grid.")
 	check(bar.value == 0, "Search must reset the scroll position.")
 	api.empty_next = true
 	bar.value = bar.max_value - bar.page
@@ -123,12 +144,14 @@ func run_checks() -> void:
 		check("ParentId=" not in path, "Favourites span all libraries.")
 	check(library.grid.get_child_count() == 1 and library.grid.get_child(0).item.Id == "saved", "Favourites render in the library grid.")
 	await check_large_grid(library, api)
+	await check_reload(library, api)
+	await check_album(library, api)
 	print("Library pagination failures: ", failures)
 	quit(1 if failures else 0)
 
 func find_card(library: LibraryView, id: String) -> MediaCard:
 	for card in library.grid.get_children():
-		if card.item.Id == id: return card
+		if card.visible and card.item.Id == id: return card
 	return null
 
 func check_large_grid(library: LibraryView, api: FixtureApi) -> void:
@@ -154,6 +177,7 @@ func check_large_grid(library: LibraryView, api: FixtureApi) -> void:
 	bar.value = initial_height - bar.page
 	await settle()
 	check(messages.back() == "1000 titles loaded", "Status counts all pages, including offscreen titles.")
+	check(library.grid.cache.size() == 1000 and library.grid.cache.items.size() <= 200, "The grid keeps at most 200 full items after loading 1000 titles.")
 	check(bar.max_value > initial_height and find_card(library, "499") != null, "Appending a page extends the scrollbar without moving the visible titles.")
 	bar.value = bar.max_value - bar.page
 	await settle()
@@ -161,6 +185,7 @@ func check_large_grid(library: LibraryView, api: FixtureApi) -> void:
 	check(library.grid.get_children().all(func(card): return card in cards), "A long jump reuses existing buttons.")
 	var last := find_card(library, "999")
 	check(last != null and last.title.text == "Movie 999", "Scrolling to the bottom binds the last title.")
+	check(not library.grid.cache.items.has(0) and library.grid.cache.items.size() <= 200, "Reaching the last title evicts distant metadata.")
 	last.pressed.emit()
 	check(selected == ["999"], "A recycled card selects its current item exactly once.")
 	var saved := library.save_navigation_state()
@@ -176,17 +201,16 @@ func check_large_grid(library: LibraryView, api: FixtureApi) -> void:
 	bar.value = bar.max_value - bar.page
 	await settle()
 	check(find_card(library, "999") != null, "A partial final row stays reachable after resizing.")
-	for index in [0, 500, 999]: library.grid.items[index].Type = "Photo"
 	var photos := PhotoSequence.new()
-	photos.capture(library, library.grid.items[999])
+	photos.capture(library, library.grid.cache.items[999])
 	check(photos.items.size() == 3 and photos.index == 2, "Photo navigation includes titles scrolled out of the grid.")
+	check((await photos.step(-1, api)).item.Id == "500", "Previous photo resolves an evicted item by ID.")
 
 func check_fast_scroll(library: LibraryView) -> void:
 	var card := find_card(library, "0")
 	card.poster.texture = ImageTexture.create_from_image(Image.create_empty(8, 8, false, Image.FORMAT_RGBA8))
 	var old_texture: WeakRef = weakref(card.poster.texture)
 	var row_height := int(find_card(library, "5").position.y)
-	for item in library.grid.items: item.ImageTags = {"Primary": item.Id}
 	for row in range(1, 81):
 		library.scroll.scroll_vertical = int(library.grid.position.y) + row * row_height
 	await settle()
@@ -203,3 +227,61 @@ func check_fast_scroll(library: LibraryView) -> void:
 	library.scroll.scroll_vertical += row_height
 	await settle()
 	check(find_card(library, "400") == visible, "The buffer keeps overlapping cards bound to the same item.")
+
+func check_reload(library: LibraryView, api: FixtureApi) -> void:
+	api.total = 300
+	api.batch_size = 25
+	library.size.x = 1200
+	library.refresh("movies")
+	await settle()
+	var bar := library.scroll.get_v_scroll_bar()
+	for page in range(11):
+		bar.value = bar.max_value - bar.page
+		await settle()
+		check(library.grid.cache.items.size() <= 200, "The metadata limit applies while paging forward.")
+	bar.value = bar.max_value - bar.page
+	await settle()
+	var height := bar.max_value
+	var requests := api.reloads.size()
+	var forward := api.calls.size()
+	check(library.offset == 300 and find_card(library, "299") != null, "All twelve pages remain reachable.")
+	bar.value -= 2400
+	await settle()
+	check(api.reloads.size() == requests, "Scrolling within the cache does not reload metadata.")
+	api.fail_reload = true
+	bar.value = library.grid.position.y
+	await settle()
+	var status := library.grid.reload_status
+	check(status.visible and status.get_global_rect().intersects(library.scroll.get_global_rect()), "Failed reloads offer retry in the viewport.")
+	check(api.reloads.size() == requests + 1 and api.reloads[-1].size() == 25, "A failed batch does not automatically retry.")
+	api.fail_reload = false
+	status.get_child(1).pressed.emit()
+	await settle()
+	check(not status.visible and find_card(library, "0") != null and find_card(library, "24") != null, "Retry restores the original first page.")
+	check(library.grid.get_child(0).item.Id == "0" and library.grid.get_child(24).item.Id == "24", "Reloads preserve grid order even when Jellyfin reverses the results.")
+	check(library.offset == 300 and bar.max_value == height and api.calls.size() == forward, "Reloading an old page leaves forward pagination and scroll range intact.")
+	api.hold_reload = true
+	bar.value = bar.max_value - bar.page
+	await settle()
+	check(status.visible, "A jump to an evicted page starts a reload.")
+	library.refresh("new search")
+	await settle()
+	api.release_reload.emit()
+	await settle()
+	check(library.grid.cache.size() == 25 and library.grid.cache.items.size() == 25 and not library.grid.reload_status.visible, "A late reload cannot populate a new search.")
+	api.hold_reload = false
+
+func check_album(library: LibraryView, api: FixtureApi) -> void:
+	api.photos_only = true
+	library.refresh("album")
+	await settle()
+	var photos := PhotoSequence.new()
+	photos.capture(library, library.grid.cache.items[0])
+	for index in range(1, api.total):
+		var result := await photos.step(1, api)
+		check(result.item.Id == str(index), "Album navigation stays in order while fetching more photos.")
+	check(photos.items.filter(func(item): return item is Dictionary).size() == 200, "The viewer keeps at most 200 full photo records.")
+	for index in range(298, 99, -1): await photos.step(-1, api)
+	var cancelled := await photos.step(-1, api, func(): return false)
+	check(cancelled.is_empty() and not photos.busy and photos.index == 100, "Cancelling a reload keeps the current photo selected.")
+	check((await photos.step(-1, api)).item.Id == "99", "The viewer can go back across its metadata limit.")
