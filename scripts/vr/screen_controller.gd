@@ -36,6 +36,7 @@ func configure_settings(view: SettingsView) -> void:
 	view.projection_mode = projection_mode
 	view.screen_changed.connect(func(): resize(); position_screen())
 	view.screen_follow_changed.connect(update_follow)
+	view.subtitle_appearance_changed.connect(_refresh_subtitles)
 	view.environment_changed.connect(change_environment)
 	world.screen_move_started.connect(view.disable_screen_follow)
 
@@ -93,6 +94,9 @@ func resize() -> void:
 	world.player_overlay.fit_screen(dimensions.x, aspect_ratio, curvature)
 	world.player_loading.fit_screen(dimensions.x, curvature)
 	world.skip_screen_size = Vector3(dimensions.x, aspect_ratio, curvature)
+	_refresh_subtitles()
+
+func _refresh_subtitles() -> void:
 	subtitle_overlay.fit_screen(world.skip_screen_size, world.settings)
 
 func select_projection(value: int) -> void:

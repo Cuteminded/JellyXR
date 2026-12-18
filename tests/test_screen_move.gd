@@ -1,10 +1,17 @@
 extends SceneTree
 
+class FixtureSettings extends JellyXRSettings:
+	func load_settings(_path: String = PATH) -> void:
+		pass
+	func save(_path: String = PATH) -> Error:
+		return OK
+
 func _initialize() -> void:
 	call_deferred("run_checks")
 
 func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
+	app.settings = FixtureSettings.new()
 	root.add_child(app)
 	app.set_process(false)
 	app.world.set_process(false)
@@ -46,6 +53,7 @@ func run_checks() -> void:
 	pointer.position += Vector3.ONE
 	app.world._update_screen_move()
 	assert(app.world.moving_controller == null and app.screen.global_transform.is_equal_approx(moved), "Releasing leaves the screen in place")
+	check_subtitle_appearance(app, moved)
 	for environment in JellyXRSettings.ROOMS:
 		app.settings.environment = environment
 		tracker.set_input(&"grip_click", true)
@@ -78,3 +86,20 @@ func run_checks() -> void:
 	await process_frame
 	print("Screen move checks: PASS")
 	quit()
+
+func check_subtitle_appearance(app: Node, moved: Transform3D) -> void:
+	app.api.token = "fixture"
+	app.shell.set_signed_in(true)
+	app.navigation.show_settings()
+	var view := app.page.get_child(0) as SettingsView
+	var mesh: Mesh = app.screen.mesh
+	var overlay: SubtitleOverlay = app.subtitle_overlay
+	var size_before := overlay.font_size
+	var height_before := overlay.position.y
+	view.subtitle_controls.color_buttons["Yellow"].pressed.emit()
+	assert(overlay.modulate == Color.YELLOW, "Subtitle color updates immediately")
+	for control in view.subtitle_controls.find_children("*", "Button", true, false):
+		if control.accessibility_name in ["Increase text size", "Increase vertical position"]: control.pressed.emit()
+	assert(overlay.font_size > size_before and overlay.position.y > height_before, "Subtitle size and position update immediately")
+	assert(app.screen.global_transform.is_equal_approx(moved), "Subtitle changes preserve the controller's screen placement")
+	assert(app.screen.mesh == mesh, "Subtitle changes leave the screen mesh intact")

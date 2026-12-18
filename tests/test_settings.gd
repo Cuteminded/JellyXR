@@ -299,16 +299,18 @@ func run_checks() -> void:
 	check(view.sections[4].visible and view.section_heading.text == "Subtitles", "Subtitle appearance and timing have their own main settings section")
 	var size_before := fixture.subtitle_size
 	var subtitle_saves := fixture.saves
-	var appearance_updates := changes.size()
+	changes.clear()
+	view.subtitle_appearance_changed.connect(func(): changes.append("subtitles"))
 	for control in view.subtitle_controls.find_children("*", "Button", true, false):
 		if control.accessibility_name == "Increase text size": control.pressed.emit()
 		if control.accessibility_name == "Increase delay": control.pressed.emit()
-	check(fixture.subtitle_size == size_before + 4 and fixture.saves == subtitle_saves + 1 and changes.size() == appearance_updates + 1, "Subtitle appearance applies immediately and saves from the main settings")
+	check(fixture.subtitle_size == size_before + 4 and fixture.saves == subtitle_saves + 1, "Subtitle size saves immediately")
+	check(changes == ["subtitles"], "Changing text size updates only subtitles and adjusting delay emits no appearance change")
 	check(subtitle_track.delay_ms == 100 and fixture.saves == subtitle_saves + 1, "Subtitle delay adjusts the active video without saving a global delay")
 	var yellow: Button = view.subtitle_controls.color_buttons["Yellow"]
 	yellow.button_pressed = true
 	yellow.pressed.emit()
-	check(fixture.subtitle_color == "Yellow", "The main settings select the subtitle color")
+	check(fixture.subtitle_color == "Yellow" and changes == ["subtitles", "subtitles"], "Changing subtitle color updates only subtitles")
 	var reset_timing: Button = view.subtitle_controls.get_child(view.subtitle_controls.get_child_count() - 1)
 	reset_timing.pressed.emit()
 	check(subtitle_track.delay_ms == 0, "Reset timing clears the active subtitle delay")

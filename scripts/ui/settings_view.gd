@@ -3,6 +3,7 @@ extends VBoxContainer
 
 signal screen_changed
 signal screen_follow_changed
+signal subtitle_appearance_changed
 signal environment_changed
 signal playback_changed
 signal library_changed
@@ -92,7 +93,7 @@ func _ready() -> void:
 	subtitle_controls.settings = settings
 	subtitle_controls.subtitles = subtitles
 	subtitle_controls.timing_enabled = subtitle_timing_enabled
-	subtitle_controls.appearance_changed.connect(func(): screen_changed.emit())
+	subtitle_controls.appearance_changed.connect(subtitle_appearance_changed.emit)
 	_card(sections[4], "Subtitle appearance and timing").add_child(subtitle_controls)
 	subtitle_controls.refresh()
 	_build_controller_rebinding(sections[5])
