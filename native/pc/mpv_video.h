@@ -21,6 +21,7 @@ public:
     void seek_to(int64_t milliseconds);
     int64_t position_ms() const;
     int64_t duration_ms() const;
+    bool is_seekable() const;
     bool is_buffering() const;
     godot::String rendering_backend() const;
     godot::Dictionary playback_diagnostics() const;
@@ -73,6 +74,7 @@ private:
     double volume = 1.0;
     bool buffering = false;
     bool seeking = false;
+    bool mpv_seekable = false;
     godot::String current_url;
     godot::String current_authorization;
     int64_t current_bitrate = 0;

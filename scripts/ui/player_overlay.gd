@@ -7,6 +7,8 @@ var viewport: SubViewport
 var title: Label
 var timeline: PlaybackTimeline
 var pause_button: Button
+var back_button: Button
+var forward_button: Button
 var panel_size := Vector2(3.4, 0.75)
 var play_icon: Texture2D
 var pause_icon: Texture2D
@@ -106,8 +108,8 @@ func _build_controls(parent: Control) -> void:
 	parent.add_child(row)
 	pause_button = _add_control("Pause", "pause", "pause", row)
 	stop_button = _add_control("Stop", "stop", "stop", row)
-	_add_control("Back 10 seconds", "back", "replay_10", row)
-	_add_control("Forward 10 seconds", "forward", "forward_10", row)
+	back_button = _add_control("Back 10 seconds", "back", "replay_10", row)
+	forward_button = _add_control("Forward 10 seconds", "forward", "forward_10", row)
 	controls_spacer = row.add_spacer(false)
 	_add_control("Library", "library", "video_library", row)
 	video_controls.append(_add_submenu("Audio", "audio", "volume_up"))
@@ -281,6 +283,10 @@ func fit_screen(width: float, aspect: float, curvature: float) -> void:
 	mesh = quad
 	position.y = -width / aspect / 2.0 + panel_size.y / 2.0 + width * 0.02
 	position.z = (1.0 - cos(curvature / 2.0)) * width / curvature + 0.025 if curvature > 0.001 else 0.025
+
+func set_skip_enabled(enabled: bool) -> void:
+	back_button.disabled = not enabled
+	forward_button.disabled = not enabled
 
 func update_time(position_ms: int, duration_ms: int, ready: bool, paused: bool) -> void:
 	timeline.update_time(position_ms, duration_ms, ready)

@@ -51,6 +51,7 @@ void JellyXRMpv::_bind_methods() {
     ClassDB::bind_method(D_METHOD("seek_to", "milliseconds"), &JellyXRMpv::seek_to);
     ClassDB::bind_method(D_METHOD("position_ms"), &JellyXRMpv::position_ms);
     ClassDB::bind_method(D_METHOD("duration_ms"), &JellyXRMpv::duration_ms);
+    ClassDB::bind_method(D_METHOD("is_seekable"), &JellyXRMpv::is_seekable);
     ClassDB::bind_method(D_METHOD("is_buffering"), &JellyXRMpv::is_buffering);
     ClassDB::bind_method(D_METHOD("rendering_backend"), &JellyXRMpv::rendering_backend);
     ClassDB::bind_method(D_METHOD("video_shader_parameters"), &JellyXRMpv::video_shader_parameters);
@@ -123,6 +124,7 @@ String JellyXRMpv::initialize(bool use_opengl) {
     mpv_observe_property(player, 3, "paused-for-cache", MPV_FORMAT_FLAG);
     mpv_observe_property(player, 4, "seeking", MPV_FORMAT_FLAG);
     mpv_observe_property(player, 5, "pause", MPV_FORMAT_FLAG);
+    mpv_observe_property(player, 6, "seekable", MPV_FORMAT_FLAG);
     return "";
 }
 
@@ -242,6 +244,11 @@ void JellyXRMpv::seek_to(int64_t milliseconds) {
 int64_t JellyXRMpv::position_ms() const { return position; }
 int64_t JellyXRMpv::duration_ms() const { return duration; }
 
+bool JellyXRMpv::is_seekable() const {
+    if (!active || (vulkan_renderer.is_valid() && !vulkan_renderer->is_seekable())) return false;
+    return uses_video_clock() || mpv_seekable;
+}
+
 bool JellyXRMpv::is_buffering() const {
     return opening_renderer.is_valid() || (active && (buffering || video_buffering || seeking));
 }
@@ -320,6 +327,7 @@ void JellyXRMpv::shutdown() {
     video_buffering = false;
     video_buffer_count = 0;
     seeking = false;
+    mpv_seekable = false;
     video_clock_started = false;
     if (opening_renderer.is_valid()) {
         opening_renderer->cancel_open();
@@ -436,6 +444,7 @@ void JellyXRMpv::update_property(const mpv_event &event) {
             paused = value;
             watchdog.reset(playback_time_ms());
         }
+        if (event.reply_userdata == 6) mpv_seekable = value;
     }
 }
 

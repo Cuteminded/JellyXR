@@ -36,6 +36,7 @@ public:
     int width() const { return presented_size.x > 0 ? presented_size.x : decoder.width(); }
     int height() const { return presented_size.y > 0 ? presented_size.y : decoder.height(); }
     int64_t duration_ms() const { return decoder.duration_ms(); }
+    bool is_seekable() const { return decoder.is_seekable(); }
     bool ended() const { return decoder.ended(); }
     int64_t read_ahead_target_ms() const { return decoder.read_ahead_target_ms(); }
     bool read_ahead_ready() const { return decoder.read_ahead_ready(); }

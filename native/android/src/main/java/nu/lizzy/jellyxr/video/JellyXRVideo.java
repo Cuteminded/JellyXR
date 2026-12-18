@@ -31,6 +31,7 @@ public final class JellyXRVideo extends GodotPlugin {
     private BufferedPlayback player;
     private volatile int position;
     private volatile int duration;
+    private volatile boolean seekable;
     private volatile int bufferedPosition = -1;
     private volatile boolean buffering;
     private volatile float volume = 1.0f;
@@ -152,6 +153,7 @@ public final class JellyXRVideo extends GodotPlugin {
         try {
             position = player.position();
             duration = player.duration();
+            seekable = player.seekable();
             bufferedPosition = player.bufferedPosition();
             buffering = player.buffering();
             if (watchdog.stalled(SystemClock.elapsedRealtime(), lastFrame, buffering)) {
@@ -172,6 +174,7 @@ public final class JellyXRVideo extends GodotPlugin {
 
     @UsedByGodot public int position_ms() { return position; }
     @UsedByGodot public int duration_ms() { return duration; }
+    @UsedByGodot public boolean is_seekable() { return seekable; }
     @UsedByGodot public int buffered_position_ms() {
         return bufferedPosition;
     }
@@ -230,6 +233,7 @@ public final class JellyXRVideo extends GodotPlugin {
         buffering = false;
         position = 0;
         duration = 0;
+        seekable = false;
         bufferedPosition = -1;
         if (player != null) { player.release(); player = null; }
     }

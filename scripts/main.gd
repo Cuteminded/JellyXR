@@ -243,6 +243,7 @@ func _update_timeline() -> void:
 	player_overlay.hardware_decoding_notice.visible = ready \
 		and playback.video.active_decode_support() == VideoBackend.DecodeSupport.UNSUPPORTED
 	player_overlay.update_time(playback.position_ms(), duration_ms, ready, playback.video.paused)
+	player_overlay.set_skip_enabled(playback.can_skip(duration_ms))
 	player_overlay.timeline.update_buffer(playback.buffered_position_ms(), duration_ms, ready)
 	world.player_skip_popup.update_segment(playback.active_segment())
 	_update_loading()

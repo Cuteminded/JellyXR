@@ -155,8 +155,14 @@ func update(delta: float) -> void:
 		timeline_changed.emit()
 	if ready: reporting.update(delta, session, video)
 
+func can_skip(duration: int) -> bool:
+	return ready and (duration > 0 or (_seeks_in_decoder() and video.is_seekable()))
+
+func _seeks_in_decoder() -> bool:
+	return session.method == "DirectPlay" or session.is_hls()
+
 func skip(amount: int) -> void:
-	seek_to(position_ms() + amount)
+	seek_to(amount, true)
 
 func position_ms() -> int:
 	return reporting.position_ms(video)
@@ -183,10 +189,13 @@ func skip_segment() -> void:
 	var segment := active_segment()
 	if not segment.is_empty(): seek_to(int(segment.target_ms))
 
-func seek_to(milliseconds: int) -> void:
+func seek_to(milliseconds: int, relative: bool = false) -> void:
 	if not ready: return
-	var target := clampi(milliseconds, 0, maxi(0, duration_ms() - 1000))
-	if session.method == "DirectPlay" or session.is_hls():
+	var duration := duration_ms()
+	if duration <= 0 and (not relative or not can_skip(duration)): return
+	var target := maxi(0, position_ms() + milliseconds if relative else milliseconds)
+	if duration > 0: target = mini(target, maxi(0, duration - 1000))
+	if _seeks_in_decoder():
 		video.seek(target)
 		return
 	await _restart_stream(session.method == "Transcode", target)

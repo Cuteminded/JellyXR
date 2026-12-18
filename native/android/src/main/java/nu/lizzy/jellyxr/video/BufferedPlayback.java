@@ -100,6 +100,7 @@ final class BufferedPlayback {
 
     int position() { return milliseconds(player.getCurrentPosition()); }
     int duration() { return milliseconds(player.getDuration()); }
+    boolean seekable() { return player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) && player.isCurrentMediaItemSeekable(); }
     int bufferedPosition() { return failed ? -1 : milliseconds(player.getBufferedPosition()); }
     boolean buffering() { return !failed && player.getPlaybackState() == Player.STATE_BUFFERING; }
     boolean paused() { return !player.getPlayWhenReady(); }

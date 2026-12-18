@@ -63,6 +63,11 @@ func toggle_pause() -> void:
 func seek(_milliseconds: int) -> void:
 	pass
 
+func is_seekable() -> bool:
+	if bridge == null: return false
+	var supported: bool = bridge.has_java_method("is_seekable") if bridge.has_method("has_java_method") else bridge.has_method("is_seekable")
+	return supported and bridge.is_seekable()
+
 func position_ms() -> int:
 	return 0
 

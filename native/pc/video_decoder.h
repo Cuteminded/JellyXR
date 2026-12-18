@@ -81,6 +81,7 @@ public:
     int width() const { return source_width; }
     int height() const { return source_height; }
     int64_t duration_ms() const { return duration; }
+    bool is_seekable() const { return seekable; }
     bool ended() const { return end_of_stream; }
     int64_t read_ahead_target_ms() const { return buffer.ahead_ms; }
     bool read_ahead_ready() const {
@@ -166,6 +167,7 @@ private:
     AVRational stream_time_base{0, 1};
     int64_t origin_us = 0;
     int64_t duration = 0;
+    bool seekable = false;
     std::atomic<bool> end_of_stream{false};
     std::thread worker;
     std::thread reader;

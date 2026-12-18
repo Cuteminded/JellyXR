@@ -213,6 +213,7 @@ int VideoDecoder::read_geometry() {
     stream_time_base = input->streams[stream_index]->time_base;
     origin_us = input->start_time == AV_NOPTS_VALUE ? 0 : input->start_time;
     duration = input->duration == AV_NOPTS_VALUE ? 0 : input->duration / 1000;
+    seekable = input->pb && input->pb->seekable != 0;
     io_deadline = 0;
     return 0;
 }
