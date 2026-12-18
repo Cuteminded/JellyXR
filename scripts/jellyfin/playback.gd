@@ -57,7 +57,7 @@ func open(selected: Dictionary, transcode: bool = false, continuing: bool = fals
 	var original := active_playback_mode == "original"
 	var video_stream := _source_video(_selected_source(continuing))
 	if not use_transcode and not original:
-		use_transcode = _decode_support(video_stream) == VideoBackend.DecodeSupport.UNSUPPORTED
+		use_transcode = fallback_attempted or _decode_support(video_stream) == VideoBackend.DecodeSupport.UNSUPPORTED
 	var profile := _device_profile(use_transcode, original, str(video_stream.get("Codec", "")))
 	var remux_audio := audio_index >= 0 and not use_transcode
 	if remux_audio: _configure_audio_remux(profile, original, video_stream, _selected_source(continuing))

@@ -2,13 +2,15 @@ extends SceneTree
 
 class FixtureApi extends JellyfinClient:
 	var reports: Array[Dictionary] = []
+	var media_streams: Array = []
 	var progress_during_stop: Callable
 	func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, body: Dictionary = {}) -> Dictionary:
 		reports.append({"path": path, "method": method, "body": body.duplicate(true)})
 		if path == "/Sessions/Playing/Stopped":
 			progress_during_stop.call()
 			await get_tree().process_frame
-		return {"ok": true, "data": {"PlaySessionId": "recovered", "MediaSources": [{"Id": "source", "SupportsDirectStream": true, "TranscodingUrl": "/video/master.m3u8"}]}}
+		var source := {"Id": "source", "SupportsDirectStream": true, "TranscodingUrl": "/video/master.m3u8", "MediaStreams": media_streams}
+		return {"ok": true, "data": {"PlaySessionId": "recovered", "MediaSources": [source]}}
 
 class FixtureVideo extends VideoBackend:
 	var position := 0
@@ -124,6 +126,7 @@ func is_encoding_cleanup(request: Dictionary) -> bool:
 
 func check_rejected_replacement(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
 	api.reports.clear()
+	api.media_streams = [{"Type": "Audio", "Index": 2}, {"Type": "Audio", "Index": 3}, {"Type": "Subtitle", "Index": 5, "Codec": "pgssub"}]
 	api.progress_during_stop = func():
 		video.decode_rejected = true
 		app._process(0.25)
@@ -144,3 +147,27 @@ func check_rejected_replacement(app: Node, api: FixtureApi, video: FixtureVideo)
 	check(api.reports.size() == 4 and is_encoding_cleanup(api.reports[2]) and video.opened_at == 42000, "Recovery releases the rejected remux before retrying once at the paused position")
 	app.playback.video_prepared()
 	check(video.paused and app.playback.state == app.playback.PlaybackState.PAUSED, "Recovery preserves the paused state")
+	await check_recovered_tracks(app, api)
+
+func check_recovered_tracks(app: Node, api: FixtureApi) -> void:
+	var session: PlaybackSession = app.playback.session
+	await app.playback.select_audio(3)
+	var request: Dictionary = api.reports.back().body
+	check(request.AudioStreamIndex == 3 and not request.AllowVideoStreamCopy and session.method == "Transcode", "Changing audio after recovery keeps the rejected video transcoded")
+	app.playback.video_prepared()
+	await app.playback.select_quality("auto", 720, 24)
+	app.playback.video_prepared()
+	await app.playback.select_subtitle(5)
+	check(session.burn_subtitles, "Picture subtitles enable burn-in after recovery")
+	app.playback.video_prepared()
+	await app.playback.select_subtitle(-1)
+	request = api.reports.back().body
+	check(request.SubtitleStreamIndex == -1 and not request.AllowVideoStreamCopy and session.method == "Transcode", "Removing burn-in after a quality change preserves decoder recovery")
+	app.playback.video_prepared()
+	await app.playback.select_quality("original", 720, 24)
+	check(session.method == "DirectStream" and api.reports.back().body.AllowVideoStreamCopy, "Explicit Original mode overrides decoder recovery")
+	app.playback.video_prepared()
+	await app.playback.select_quality("auto", 720, 24)
+	check(session.method == "Transcode", "Automatic remembers the rejected video for the current item")
+	await session.open({"Id": "next-movie"})
+	check(api.reports.back().body.AllowVideoStreamCopy, "A new item does not inherit the previous decoder rejection")

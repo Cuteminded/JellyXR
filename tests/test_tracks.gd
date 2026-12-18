@@ -210,6 +210,7 @@ func check_app_switching() -> void:
 	check(app.playback.session.burn_subtitles and app.playback.subtitles.index == 5 and video.paused, "Picture subtitle selection restarts playback and preserves pause")
 	await app.playback.select_subtitle(-1)
 	check(not app.playback.session.burn_subtitles and app.playback.subtitles.index == -1 and video.paused, "Turning off burned-in subtitles reopens a stream without them")
+	check(app.playback.session.method == "DirectStream", "Removing burn-in restores video copying when the decoder accepted the original video")
 	app.player_overlay.show_menu("audio")
 	var choices: PlayerTracksMenu = app.player_overlay.quick_access.tracks_menu
 	check(not choices.buttons[2].disabled, "Track choices become available again when replacement playback is prepared")

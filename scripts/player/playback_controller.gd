@@ -237,7 +237,6 @@ func select_quality(playback_mode: String, resolution: int, max_fps: int) -> voi
 	session.active_playback_mode = playback_mode
 	session.active_transcode_resolution = resolution
 	session.active_transcode_max_fps = max_fps
-	session.fallback_attempted = false
 	await _restart_stream(keep_transcoding)
 
 func _restart_stream(force_transcode: bool = false, target_ms: int = -1) -> void:
