@@ -10,6 +10,7 @@ var projection_mode := VideoProjection.Mode.SCREEN
 var projection_overridden := false
 var video_size := Vector2i(1920, 1080)
 var screen_mounted := false
+var floating_transform := Transform3D.IDENTITY
 
 func setup(viewing_world: ViewingWorld, subtitles: SubtitleOverlay) -> void:
 	world = viewing_world
@@ -34,7 +35,9 @@ func setup(viewing_world: ViewingWorld, subtitles: SubtitleOverlay) -> void:
 func configure_settings(view: SettingsView) -> void:
 	view.passthrough_supported = world.passthrough.is_supported()
 	view.projection_mode = projection_mode
-	view.screen_changed.connect(func(): resize(); position_screen())
+	view.screen_shape_changed.connect(resize)
+	view.screen_offset_changed.connect(_adjust_screen_offset)
+	view.screen_reset.connect(func(): resize(); position_screen())
 	view.screen_follow_changed.connect(update_follow)
 	view.subtitle_appearance_changed.connect(_refresh_subtitles)
 	view.environment_changed.connect(change_environment)
@@ -44,6 +47,10 @@ func _screen_move_started() -> void:
 	if not world.settings.follow_screen: return
 	world.settings.follow_screen = false
 	world.settings.save()
+
+func _adjust_screen_offset(offset: Vector3) -> void:
+	if screen_mounted or projection_mode != VideoProjection.Mode.SCREEN: return
+	world.screen.translate_object_local(offset)
 
 func reset_video() -> void:
 	projection_overridden = false
@@ -77,11 +84,7 @@ func resize() -> void:
 	var panoramic := projection_mode != VideoProjection.Mode.SCREEN
 	var aspect_ratio := 16.0 / 9.0 if panoramic else Stereo.aspect(video_size.x, video_size.y, mode)
 	var fixed_screen := world.active_room != null and not panoramic
-	if not panoramic:
-		if screen_mounted and not fixed_screen:
-			world.screen.global_basis = recentered_view.basis
-			_position_floating_screen(recentered_view.origin)
-		screen_mounted = fixed_screen
+	if not panoramic: _update_screen_mount(fixed_screen)
 	var dimensions := Vector2(world.settings.width, world.settings.width / aspect_ratio)
 	if panoramic: dimensions = Vector2(3.6, 3.6 / aspect_ratio)
 	elif fixed_screen:
@@ -95,6 +98,14 @@ func resize() -> void:
 	world.player_loading.fit_screen(dimensions.x, curvature)
 	world.skip_screen_size = Vector3(dimensions.x, aspect_ratio, curvature)
 	_refresh_subtitles()
+
+func _update_screen_mount(fixed_screen: bool) -> void:
+	if fixed_screen:
+		if not screen_mounted: floating_transform = world.screen.global_transform
+		world.screen.global_transform = world.active_room.projection_transform()
+	elif screen_mounted:
+		world.screen.global_transform = floating_transform
+	screen_mounted = fixed_screen
 
 func _refresh_subtitles() -> void:
 	subtitle_overlay.fit_screen(world.skip_screen_size, world.settings)
@@ -126,20 +137,17 @@ func recenter_video() -> void:
 	world.recenter_room(recentered_view)
 	world.panorama.global_position = world.camera.global_position
 	world.panorama.global_rotation = Vector3(0.0, world.camera.global_rotation.y, 0.0)
-	position_screen()
 	resize()
+	position_screen()
 	world.position_playback_controls()
 
 func position_screen() -> void:
+	var offset := Vector3(0.0, world.settings.screen_height_offset(), -world.settings.distance)
+	if screen_mounted: floating_transform = recentered_view.translated_local(offset)
 	if projection_mode != VideoProjection.Mode.SCREEN:
 		world.screen.global_position = world.camera.global_position - world.screen.global_basis.z * 3.0
-	elif world.active_room != null:
-		world.screen.global_transform = world.active_room.projection_transform()
-	else:
-		_position_floating_screen(world.camera.global_position)
-
-func _position_floating_screen(viewer_position: Vector3) -> void:
-	world.screen.global_position = viewer_position - world.screen.global_basis.z * world.settings.distance + world.screen.global_basis.y * world.settings.screen_height_offset()
+	elif not screen_mounted:
+		world.screen.global_position = world.camera.global_position + world.screen.global_basis * offset
 
 func update_follow() -> void:
 	if not world.settings.follow_screen or world.settings.environment not in ["Void", "Passthrough"]: return

@@ -164,10 +164,12 @@ func run_checks() -> void:
 	screen_tab.pressed.emit()
 	check(not view.sections[0].visible and view.sections[1].visible, "Screen settings are reachable through the section selector.")
 	var changes := []
-	view.screen_changed.connect(func(): changes.append("screen"))
+	view.screen_shape_changed.connect(func(): changes.append("shape"))
+	view.screen_offset_changed.connect(func(_offset: Vector3): changes.append("offset"))
+	view.screen_reset.connect(func(): changes.append("reset"))
 	var width_slider: HSlider = view.screen_dimensions.get_child(0).get_child(1)
 	width_slider.value = 4.0
-	check(is_equal_approx(fixture.width, 4.0) and changes == ["screen"] and fixture.saves == 3, "Screen adjustments apply and save from keyboard or pointer input.")
+	check(is_equal_approx(fixture.width, 4.0) and changes == ["shape"] and fixture.saves == 3, "Screen adjustments apply and save from keyboard or pointer input.")
 	fixture.distance = 6.0
 	fixture.height = 1.0
 	fixture.curvature = 0.8
@@ -177,7 +179,7 @@ func run_checks() -> void:
 	reset.pressed.emit()
 	check(is_equal_approx(fixture.width, 3.6) and is_equal_approx(fixture.distance, 3.0) and is_equal_approx(fixture.height, 0.0) and fixture.curvature == 0.0 and fixture.environment == "Theatre", "Reset restores screen defaults while preserving the separate environment selection.")
 	check(fixture.library_sort_by == "PremiereDate" and fixture.library_sort_order == "Descending" and fixture.server == "https://example.com", "Screen reset preserves library and connection preferences.")
-	check(fixture.saves == 4 and changes == ["screen", "screen"], "Reset applies immediately and saves once.")
+	check(fixture.saves == 4 and changes == ["shape", "reset"], "Reset applies immediately and saves once.")
 	var restored_slider: HSlider = view.screen_dimensions.get_child(0).get_child(1)
 	check(is_equal_approx(restored_slider.value, 3.6), "Reset updates displayed screen position values.")
 	if "--capture" in OS.get_cmdline_user_args():

@@ -251,7 +251,6 @@ func apply_environment() -> void:
 	active_room.global_transform = room_transform
 	apply_room_lighting()
 	active_room.show()
-	screen.global_transform = active_room.projection_transform()
 
 func apply_room_lighting() -> void:
 	if active_room == null: return

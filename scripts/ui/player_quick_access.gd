@@ -50,6 +50,7 @@ func _ready() -> void:
 	hide()
 
 func configure_lighting(settings: JellyXRSettings, changed: Callable) -> void:
+	changed = changed.unbind(1)
 	room_lighting_slider = ScreenPositionSlider.add_setting(["Room lights", "room_lighting", 0, 100, "%"], lighting, settings, changed, settings.save, 5.0)
 	screen_lighting_slider = ScreenPositionSlider.add_setting(["Ambient lights", "screen_lighting", 0, 100, "%"], lighting, settings, changed, settings.save, 5.0)
 

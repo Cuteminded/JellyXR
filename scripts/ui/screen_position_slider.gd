@@ -32,9 +32,10 @@ func _bind_setting(settings: JellyXRSettings, key: String, unit: String, label: 
 	visibility_changed.connect(func():
 		if is_visible_in_tree(): refresh.call())
 	value_changed.connect(func(new_value: float):
+		var delta: float = new_value - settings.get(key)
 		settings.set(key, new_value)
 		label.text = _slider_value(new_value, unit)
-		changed.call()
+		changed.call(delta)
 		if not dragging: save.call())
 	drag_started.connect(func(): dragging = true)
 	drag_ended.connect(func(_changed: bool): dragging = false; save.call())

@@ -1,7 +1,9 @@
 class_name SettingsView
 extends VBoxContainer
 
-signal screen_changed
+signal screen_shape_changed
+signal screen_offset_changed(offset: Vector3)
+signal screen_reset
 signal screen_follow_changed
 signal subtitle_appearance_changed
 signal environment_changed
@@ -483,8 +485,14 @@ func _build_screen_position(parent: VBoxContainer) -> void:
 	screen_dimensions.add_theme_constant_override("v_separation", 18)
 	parent.add_child(screen_dimensions)
 	for entry in [["Width", "width", 1.5, 7.0, " m"], ["Distance", "distance", 1.5, 8.0, " m"], ["Height", "height", -2.0, 2.0, " m"], ["Curvature", "curvature", 0.0, 1.2, ""]]:
-		var slider := ScreenPositionSlider.add_setting(entry, screen_dimensions, settings, screen_changed.emit, _save)
+		var slider := ScreenPositionSlider.add_setting(entry, screen_dimensions, settings, _screen_adjusted.bind(entry[1]), _save)
 		slider.editable = not settings.has_fixed_screen() and projection_mode == VideoProjection.Mode.SCREEN
+
+func _screen_adjusted(delta: float, key: String) -> void:
+	match key:
+		"width", "curvature": screen_shape_changed.emit()
+		"distance": screen_offset_changed.emit(Vector3.FORWARD * delta)
+		"height": screen_offset_changed.emit(Vector3.UP * delta)
 
 func _screen_position_hint() -> String:
 	if projection_mode != VideoProjection.Mode.SCREEN:
@@ -543,7 +551,7 @@ func _reset_screen() -> void:
 	settings.reset_screen()
 	_rebuild_screen()
 	if reset_screen_button.is_visible_in_tree(): reset_screen_button.grab_focus()
-	screen_changed.emit()
+	screen_reset.emit()
 	_save()
 
 func _rebuild_screen() -> void:
