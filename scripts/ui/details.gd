@@ -62,6 +62,7 @@ func _ready() -> void:
 	_build_information()
 	if item.get("Type", "") == "Series":
 		series_browser = SeriesBrowser.new()
+		series_browser.scroll = scroll
 		series_browser.api = api
 		series_browser.artwork = artwork
 		series_browser.series_id = str(item.Id)

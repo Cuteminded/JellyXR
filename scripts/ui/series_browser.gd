@@ -5,14 +5,18 @@ signal play_requested(item: Dictionary)
 signal version_requested(item: Dictionary)
 signal section_changed
 
+const EpisodeList = preload("res://scripts/ui/episode_list.gd")
+
 var api: JellyfinClient
 var artwork: ArtworkLoader
+var scroll: ScrollContainer
 var series_id := ""
 var series_item: Dictionary = {}
 var season_grid: HFlowContainer
 var season_section: VBoxContainer
 var episode_section: VBoxContainer
-var episode_list: VBoxContainer
+var episode_list: EpisodeList
+var episode_status: VBoxContainer
 var episode_heading: Label
 var season_description: Label
 var all_seasons_button: Button
@@ -25,6 +29,9 @@ var watched_control: VBoxContainer
 var next_up_section: VBoxContainer
 var next_up_list: VBoxContainer
 var extras_view: VBoxContainer
+var _can_load_more := false
+var _episode_total := 0
+var _unplayed := -1
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 20)
@@ -60,12 +67,24 @@ func _ready() -> void:
 	navigation.hide()
 	episode_heading = _label("", episode_section, 28)
 	season_description = _label("", episode_section, 22)
-	episode_list = VBoxContainer.new()
-	episode_list.add_theme_constant_override("separation", 16)
-	episode_section.add_child(episode_list)
+	_build_episode_list()
 	episode_section.hide()
 	if selected_season.is_empty(): load_seasons()
 	else: open_season(selected_season)
+
+func _build_episode_list() -> void:
+	episode_list = EpisodeList.new()
+	episode_list.api = api
+	episode_list.artwork = artwork
+	episode_list.scroll = scroll
+	episode_list.chosen.connect(play_requested.emit)
+	episode_list.version_requested.connect(version_requested.emit)
+	episode_list.watched_changed.connect(_episode_watched_changed)
+	episode_list.near_end.connect(_load_more)
+	episode_list.reload_requested.connect(_reload_episodes)
+	episode_section.add_child(episode_list)
+	episode_status = VBoxContainer.new()
+	episode_section.add_child(episode_status)
 
 func load_seasons() -> void:
 	generation += 1
@@ -139,46 +158,72 @@ func open_season(season: Dictionary) -> void:
 	episode_heading.text = str(season.get("Name", "Season")) + " episodes"
 	season_description.text = str(season.get("Overview") if season.get("Overview") else "")
 	season_description.visible = not season_description.text.is_empty()
+	_clear_episodes()
+	var user: Dictionary = season.get("UserData") if season.get("UserData") else {}
+	_unplayed = int(user.UnplayedItemCount) if user.get("UnplayedItemCount") != null else -1
+	if user.get("Played", false): _unplayed = 0
 	_load_season_extras()
-	_clear(episode_list)
-	_label("Loading episodes...", episode_list, 22)
 	section_changed.emit()
-	var items: Array = []
-	while true:
-		var result := await api.episodes(series_id, str(season.Id), items.size())
-		if not _current(current): return
-		if not result.ok:
-			_clear(episode_list)
-			_label("Could not load episodes.", episode_list, 22)
-			Widgets.button("Retry episodes", open_season.bind(season), episode_list)
-			section_changed.emit()
-			return
-		var batch: Array = result.data.get("Items", [])
-		items.append_array(batch)
-		if batch.is_empty() or items.size() >= int(result.data.get("TotalRecordCount", items.size())): break
-	_clear(episode_list)
-	if items.is_empty(): _label("No episodes available in this season.", episode_list, 22)
-	for episode in items:
-		var card := EpisodeCard.new()
-		card.item = episode.duplicate(true)
-		card.item["Type"] = "Episode"
-		card.item["SeriesId"] = series_id
-		card.item["SeasonId"] = str(season.Id)
-		if card.item.get("ParentIndexNumber") == null:
-			card.item["ParentIndexNumber"] = season.get("IndexNumber")
-		card.artwork = artwork
-		card.api = api
-		card.chosen.connect(func(chosen: Dictionary): play_requested.emit(chosen))
-		card.version_requested.connect(func(chosen: Dictionary): version_requested.emit(chosen))
-		episode_list.add_child(card)
-		card.watched_control.changed.connect(_refresh_season_watched)
-	_refresh_season_watched()
-	section_changed.emit()
+	await _load_episodes(current)
 
-func _load_season_extras() -> void:
+func _load_more() -> void:
+	if _can_load_more: _load_episodes(generation)
+
+func _reload_episodes(offset: int) -> void:
+	var current := generation
+	var result := await api.episodes(series_id, str(selected_season.Id), offset)
+	if not _current(current): return
+	episode_list.finish_reload(offset, _episode_page(result) if result.ok else [])
+	_refresh_season_watched()
+
+func _load_episodes(current: int) -> void:
+	if not _current(current): return
+	_can_load_more = false
+	var offset := episode_list.cache.size()
+	var season_id := str(selected_season.Id)
+	_clear(episode_status)
+	episode_status.show()
+	_label("Loading episodes...", episode_status, 22)
+	var result := await api.episodes(series_id, season_id, offset)
+	if not _current(current): return
+	_clear(episode_status)
+	if not result.ok:
+		_label("Could not load episodes.", episode_status, 22)
+		Widgets.button("Retry episodes", _load_episodes.bind(current), episode_status)
+		return
+	var page := _episode_page(result)
+	if not page.is_empty():
+		episode_list.append_items(page)
+		episode_list.show()
+	var count := offset + page.size()
+	_episode_total = int(result.data.get("TotalRecordCount", count))
+	_can_load_more = not page.is_empty() and count < _episode_total
+	episode_status.visible = count == 0
+	if episode_status.visible: _label("No episodes available in this season.", episode_status, 22)
+	_refresh_season_watched()
+	if offset == 0: section_changed.emit()
+
+func _episode_page(result: Dictionary) -> Array:
+	var page: Array = result.data.get("Items", [])
+	for episode in page:
+		episode["Type"] = "Episode"
+		episode["SeriesId"] = series_id
+		episode["SeasonId"] = str(selected_season.Id)
+		if episode.get("ParentIndexNumber") == null:
+			episode["ParentIndexNumber"] = selected_season.get("IndexNumber")
+	return page
+
+func _clear_episodes() -> void:
+	_can_load_more = false
+	episode_list.clear()
+	episode_list.hide()
+	_clear(episode_status)
 	if is_instance_valid(extras_view):
 		episode_section.remove_child(extras_view)
 		extras_view.queue_free()
+		extras_view = null
+
+func _load_season_extras() -> void:
 	extras_view = preload("res://scripts/ui/extras_view.gd").new()
 	extras_view.api = api
 	extras_view.artwork = artwork
@@ -189,18 +234,19 @@ func _load_season_extras() -> void:
 	extras_view.version_requested.connect(func(extra: Dictionary): version_requested.emit(extra))
 	episode_section.add_child(extras_view)
 
+func _episode_watched_changed(episode: Dictionary) -> void:
+	if _unplayed >= 0:
+		_unplayed = maxi(0, _unplayed + (-1 if episode.UserData.Played else 1))
+	_refresh_season_watched()
+
 func _refresh_season_watched() -> void:
 	if watched_control.busy: return
-	var all_watched := true
-	var count := 0
-	for card in episode_list.get_children():
-		if not card is EpisodeCard: continue
-		count += 1
-		var user: Dictionary = card.item.get("UserData", {}) if card.item.get("UserData") else {}
-		all_watched = all_watched and bool(user.get("Played", false))
-	selected_season["UserData"] = {"Played": all_watched and count > 0}
+	var played := episode_list.cache.played
+	var complete := played.size() >= _episode_total
+	if not selected_season.get("UserData"): selected_season["UserData"] = {}
+	selected_season.UserData["Played"] = not played.is_empty() and (complete or _unplayed == 0) and not played.has(0)
 	watched_control._refresh()
-	watched_control.button.disabled = count == 0
+	watched_control.button.disabled = played.is_empty()
 
 func _set_watched_control(item: Dictionary, action: Callable, tooltip: String) -> void:
 	navigation.show()
@@ -228,6 +274,7 @@ func _show_seasons() -> void:
 	selected_season = {}
 	generation += 1
 	episode_section.hide()
+	_clear_episodes()
 	navigation.hide()
 	season_section.show()
 	section_changed.emit()

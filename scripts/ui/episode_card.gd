@@ -14,6 +14,7 @@ var play_button: Button
 var version_button: Button
 var thumbnail: TextureRect
 var title_label: Label
+var overview_label: Label
 var media_label := "episode"
 var category := ""
 
@@ -42,40 +43,46 @@ func _ready() -> void:
 	thumbnail.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	thumbnail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(thumbnail)
-	artwork.fetch(thumbnail, item)
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 12)
 	row.add_child(text)
-	title_label = _label(DetailsMetadata.title(item, media_label.capitalize()), text, 28)
-	var facts := DetailsMetadata.facts(item)
-	if not category.is_empty(): facts.push_front(category)
-	var user: Dictionary = item.get("UserData", {}) if item.get("UserData") else {}
+	title_label = _label("", text, 28)
 	watched_badge = Widgets.watched_badge(frame)
-	watched_badge.visible = user.get("Played", false)
-	var position := int(user.get("PlaybackPositionTicks", 0))
-	if position > 0: facts.append("Continue from " + DetailsMetadata.duration(position))
-	facts_label = _label("  /  ".join(facts), text, 20)
+	facts_label = _label("", text, 20)
 	facts_label.add_theme_color_override("font_color", Color("b0bbce"))
-	_label(str(item.get("Overview") if item.get("Overview") else "No description available."), text, 22)
-	play_button = Widgets.button(("Resume " if position > 0 else "Play ") + media_label, func(): chosen.emit(item), image_column)
+	overview_label = _label("", text, 22)
+	play_button = Widgets.button("", func(): chosen.emit(item), image_column)
 	play_button.custom_minimum_size = Vector2(190, 56)
-	play_button.accessibility_name = play_button.text + " " + title_label.text
-	if user.get("Played", false):
-		play_button.accessibility_name += ", watched"
 	watched_control = preload("res://scripts/ui/watched_control.gd").new()
 	watched_control.api = api
 	watched_control.item = item
 	watched_control.changed.connect(_refresh_user_data)
 	image_column.add_child(watched_control)
 	watched_control.button.size_flags_horizontal = Control.SIZE_FILL
+	set_item(item)
+
+func set_item(value: Dictionary) -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus and is_ancestor_of(focus): focus.release_focus()
+	item = value
+	artwork.clear(thumbnail)
+	artwork.fetch(thumbnail, item)
+	title_label.text = DetailsMetadata.title(item, media_label.capitalize())
+	overview_label.text = str(item.get("Overview") if item.get("Overview") else "No description available.")
+	watched_control.item = item
+	watched_control.status.hide()
+	watched_control._refresh()
+	_refresh_user_data()
 	var sources: Array = item.get("MediaSources", []) if item.get("MediaSources") else []
-	if sources.size() > 1:
-		version_button = Widgets.button("Choose version", func(): version_requested.emit(item), image_column)
+	if sources.size() > 1 and version_button == null:
+		version_button = Widgets.button("Choose version", func(): version_requested.emit(item), play_button.get_parent())
+	if version_button:
+		version_button.visible = sources.size() > 1
 		version_button.accessibility_name = "Choose version of " + title_label.text
 
 func _refresh_user_data() -> void:
-	var user: Dictionary = item.UserData
+	var user: Dictionary = item.get("UserData", {}) if item.get("UserData") else {}
 	var position := int(user.get("PlaybackPositionTicks", 0))
 	var facts := DetailsMetadata.facts(item)
 	if not category.is_empty(): facts.push_front(category)

@@ -135,7 +135,7 @@ func run_checks() -> void:
 	browser.season_grid.get_child(0).pressed.emit()
 	await settle()
 	check(api.calls == [["agatha", "one", 0], ["agatha", "one", 2]], "All episode pages must stay in the chosen season.")
-	check(browser.episode_list.get_child_count() == 4, "Every episode page must appear in the list.")
+	check(browser.episode_list.cache.items.size() == 4, "Short pages load until the viewport and its buffer are filled.")
 	var first: EpisodeCard = browser.episode_list.get_child(0)
 	check(first.title_label.text == "S01 E01 Seekest Thou the Road", "Episode titles show padded season and episode numbers before the title.")
 	check(first.play_button.text == "Resume episode", "Started episodes must offer Resume.")
@@ -190,15 +190,15 @@ func run_checks() -> void:
 	api.fail_episodes = true
 	browser.open_season(api.season_items[0])
 	await settle()
-	check(browser.episode_list.get_child(0).text == "Could not load episodes.", "Episode errors must be visible.")
+	check(browser.episode_status.get_child(0).text == "Could not load episodes.", "Episode errors must be visible.")
 	api.fail_episodes = false
-	browser.episode_list.get_child(1).pressed.emit()
+	browser.episode_status.get_child(1).pressed.emit()
 	await settle()
-	check(browser.episode_list.get_child_count() == 4, "Retry must restore the selected season's episodes.")
+	check(browser.episode_list.cache.items.size() == 4, "Retry must restore the selected season's episodes.")
 	api.empty_episodes = true
 	browser.open_season(api.season_items[1])
 	await settle()
-	check(browser.episode_list.get_child(0).text == "No episodes available in this season.", "Empty seasons must have a readable message.")
+	check(browser.episode_status.get_child(0).text == "No episodes available in this season.", "Empty seasons must have a readable message.")
 	browser.all_seasons_button.pressed.emit()
 	api.fail_seasons = true
 	browser.load_seasons()
