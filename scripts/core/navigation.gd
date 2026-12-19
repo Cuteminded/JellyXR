@@ -9,6 +9,7 @@ signal settings_opened(view: SettingsView)
 
 const PersonView = preload("res://scripts/ui/person_view.gd")
 const DownloadsView = preload("res://scripts/ui/downloads_view.gd")
+const MAX_CACHED_CREDIT_PAGES := 2
 
 var api: JellyfinClient
 var settings: JellyXRSettings
@@ -164,24 +165,34 @@ func details(item: Dictionary, season: Dictionary = {}) -> void:
 	if item.get("Type", "") == "Photo":
 		photo_requested.emit(item)
 		return
+	var detail := await _load_details(item.Id)
+	if detail.is_empty(): return
+	if is_instance_valid(person_page): _remember_credit_page(person_page)
+	clear_page()
+	shell.set_content_loading(true)
+	_add_details(detail, season)
+	status.text = "Ready."
+	shell.finish_content_loading()
+
+func _load_details(id: String) -> Dictionary:
 	page_generation += 1
 	var current := page_generation
 	status.text = ""
 	shell.set_content_loading(true)
-	var result := await api.details(item.Id)
-	if current != page_generation: return
-	if not result.ok:
+	var result := await api.details(id)
+	if current != page_generation: return {}
+	if not result.ok or result.data.is_empty():
 		shell.set_content_loading(false)
-		status.text = result.error
-		return
-	var detail: Dictionary = result.data
-	if is_instance_valid(person_page): _remember_credit_page(person_page)
-	clear_page()
-	shell.set_content_loading(true)
+		status.text = result.get("error", "Could not load details.")
+		return {}
+	return result.data
+
+func _add_details(detail: Dictionary, season: Dictionary, scroll := Vector2i(-1, -1)) -> void:
 	var view := DetailsView.new()
 	view.item = detail
 	view.api = api
 	view.initial_season = season
+	view.initial_scroll = scroll
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.play_requested.connect(play_requested.emit.bind(false))
 	view.play_from_start_requested.connect(play_requested.emit.bind(true))
@@ -190,17 +201,19 @@ func details(item: Dictionary, season: Dictionary = {}) -> void:
 	view.person_requested.connect(_show_person.bind(view))
 	page.add_child(view)
 	if not credit_history.is_empty(): view.back_button.text = "Back to person"
-	status.text = "Ready."
-	shell.finish_content_loading()
 
 func _show_person(person: Dictionary, source: DetailsView) -> void:
 	if source.get_parent() != page or not person.get("Id"): return
 	_remember_credit_page(source)
 	clear_page()
+	_add_person(person, str(source.item.Id))
+
+func _add_person(person: Dictionary, excluded_title_id: String, navigation_states: Dictionary = {}) -> void:
 	var view := PersonView.new()
 	view.api = api
 	view.person = person
-	view.excluded_title_id = str(source.item.Id)
+	view.excluded_title_id = excluded_title_id
+	view.navigation_states = navigation_states
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.back_requested.connect(_restore_credit_page)
 	view.selected.connect(details)
@@ -210,14 +223,31 @@ func _show_person(person: Dictionary, source: DetailsView) -> void:
 	view.back_button.grab_focus.call_deferred()
 
 func _remember_credit_page(view: Control) -> void:
-	credit_history.append({
+	var entry := {
 		"view": view,
 		"focus": viewport.gui_get_focus_owner(),
 		"heading": shell.heading.text,
 		"status": status.text,
-	})
+	}
+	if view is PersonView:
+		entry.person = view.person
+		entry.excluded_title_id = view.excluded_title_id
+		entry.navigation_states = view.save_navigation_state()
+	elif view is DetailsView:
+		entry.title_id = view.item.Id
+		entry.season = view.series_browser.selected_season if view.series_browser else {}
+		entry.scroll = view.credit_scroll_position()
+	credit_history.append(entry)
 	view.hide()
 	view.reparent(viewport)
+	if credit_history.size() > MAX_CACHED_CREDIT_PAGES:
+		_release_credit_view(credit_history[-MAX_CACHED_CREDIT_PAGES - 1])
+
+func _release_credit_view(entry: Dictionary) -> void:
+	if not entry.has("view"): return
+	entry.view.queue_free()
+	entry.erase("view")
+	entry.erase("focus")
 
 func _back_from_title() -> void:
 	if credit_history.is_empty():
@@ -226,18 +256,29 @@ func _back_from_title() -> void:
 		_restore_credit_page()
 
 func _restore_credit_page() -> void:
-	var previous: Dictionary = credit_history.pop_back()
+	if closing or credit_history.is_empty(): return
+	var previous: Dictionary = credit_history.back()
+	var detail := {}
+	if not previous.has("view") and previous.has("title_id"):
+		detail = await _load_details(previous.title_id)
+		if detail.is_empty(): return
+	credit_history.pop_back()
 	clear_page()
-	var view: Control = previous.view
-	view.reparent(page)
-	view.show()
+	if previous.has("view"):
+		var view: Control = previous.view
+		view.reparent(page)
+		view.show()
+		var focus: Control = previous.focus
+		if is_instance_valid(focus) and view.is_ancestor_of(focus): focus.grab_focus.call_deferred()
+	elif previous.has("person"):
+		_add_person(previous.person, previous.excluded_title_id, previous.navigation_states)
+	else:
+		_add_details(detail, previous.season, previous.scroll)
 	shell.heading.text = previous.heading
 	status.text = previous.status
-	var focus: Control = previous.focus
-	if is_instance_valid(focus) and view.is_ancestor_of(focus): focus.grab_focus.call_deferred()
 
 func clear_credit_history() -> void:
-	for entry in credit_history: entry.view.queue_free()
+	for entry in credit_history: _release_credit_view(entry)
 	credit_history.clear()
 
 func choose_media_version(item: Dictionary) -> void:

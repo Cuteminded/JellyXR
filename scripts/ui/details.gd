@@ -10,6 +10,8 @@ signal person_requested(person: Dictionary)
 var item: Dictionary
 var api: JellyfinClient
 var initial_season: Dictionary = {}
+var initial_scroll := Vector2i(-1, -1)
+var _initial_series_generation := 0
 var artwork: ArtworkLoader
 var scroll: ScrollContainer
 var body: VBoxContainer
@@ -71,8 +73,9 @@ func _ready() -> void:
 		series_browser.selected_season = initial_season
 		series_browser.play_requested.connect(func(episode: Dictionary): play_requested.emit(episode))
 		series_browser.version_requested.connect(func(episode: Dictionary): version_requested.emit(episode))
-		series_browser.section_changed.connect(_scroll_to_series)
+		series_browser.section_changed.connect(_position_scroll)
 		body.add_child(series_browser)
+		_initial_series_generation = series_browser.generation
 	if item.get("Type", "") in ["Movie", "Series", "MusicVideo"]:
 		extras_view = preload("res://scripts/ui/extras_view.gd").new()
 		extras_view.api = api
@@ -83,6 +86,7 @@ func _ready() -> void:
 		extras_view.version_requested.connect(func(extra: Dictionary): version_requested.emit(extra))
 		body.add_child(extras_view)
 	_build_people()
+	if initial_scroll.y >= 0: _position_scroll()
 
 func _build_header() -> void:
 	var hero := PanelContainer.new()
@@ -319,10 +323,18 @@ func _image(parent: Node) -> TextureRect:
 	parent.add_child(image)
 	return image
 
-func _scroll_to_series() -> void:
+func credit_scroll_position() -> Vector2i:
+	return Vector2i(cast_carousel.scroll.scroll_horizontal if cast_carousel else 0, scroll.scroll_vertical)
+
+func _position_scroll() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
-	if is_inside_tree(): scroll.scroll_vertical = int(series_browser.position.y)
+	if not is_inside_tree(): return
+	if initial_scroll.y >= 0 and (not series_browser or series_browser.generation == _initial_series_generation):
+		scroll.scroll_vertical = initial_scroll.y
+		if cast_carousel: cast_carousel.scroll.scroll_horizontal = initial_scroll.x
+	elif series_browser:
+		scroll.scroll_vertical = int(series_browser.position.y)
 
 func _wrapped(text: String, parent: Node, font_size: int = 22) -> Label:
 	var label := Widgets.label(text, parent, font_size)

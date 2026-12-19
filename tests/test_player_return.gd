@@ -15,11 +15,16 @@ class FixtureApi extends JellyfinClient:
 	signal release_resume
 	var seasons_list := [{"Id": "season-one", "Name": "Season 1", "IndexNumber": 1}, {"Id": "season-two", "Name": "Season 2", "IndexNumber": 2}]
 	var credits_query := ""
+	var people := []
 
 	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, _body: Dictionary = {}) -> Dictionary:
 		await get_tree().process_frame
 		if "PersonIds=" in path:
 			credits_query = path
+			if "PersonIds=person1" in path:
+				var items := []
+				for index in range(25): items.append({"Id": "movie%d" % index, "Name": "Movie %d" % index, "Type": "Movie"})
+				return {"ok": true, "data": {"Items": items, "TotalRecordCount": items.size()}}
 			return {"ok": true, "data": {"Items": [{"Id": "credited", "Name": "Another movie", "Type": "Movie"}], "TotalRecordCount": 1}}
 		return {"ok": true, "data": {"Items": [], "TotalRecordCount": 0}}
 
@@ -28,7 +33,7 @@ class FixtureApi extends JellyfinClient:
 		if hold_details: await release_details
 		await get_tree().process_frame
 		if fail_details: return {"ok": false, "error": "Details unavailable."}
-		return {"ok": true, "data": {"Id": id, "Name": "Selected series" if id == "show" else "Selected movie", "Type": "Series" if id == "show" else "Movie", "MediaSources": [], "UserData": {"PlaybackPositionTicks": 7200000000}}}
+		return {"ok": true, "data": {"Id": id, "Name": "Selected series" if id == "show" else "Selected movie", "Type": "Series" if id == "show" else "Movie", "People": people, "MediaSources": [], "UserData": {"PlaybackPositionTicks": 7200000000}}}
 
 	func library(_term: String = "", _offset: int = 0, _parent: String = "", _restore_order: bool = false) -> Dictionary:
 		if hold_library: await release_library
@@ -536,6 +541,7 @@ func run_checks() -> void:
 	await settle()
 	check(app.page.get_child(0) == library_after_stop, "A delayed Stop report cannot replace a page opened by the user")
 	await check_credits(app, api)
+	await check_credit_history(app, api)
 	app.playback.state = app.playback.PlaybackState.IDLE
 	app.queue_free()
 	await process_frame
@@ -563,3 +569,62 @@ func check_credits(app: Node, api: FixtureApi) -> void:
 	credits.back_requested.emit()
 	await settle()
 	check(app.page.get_child(0) == original and app.navigation.credit_history.is_empty(), "Back from the person restores the originating details")
+
+func build_credit_history(app: Node, api: FixtureApi) -> Array:
+	var pages := []
+	for index in range(12): api.people.append({"Id": "person%d" % index, "Name": "Person %d" % index})
+	await app.navigation.details({"Id": "movie"})
+	await settle()
+	for index in range(3):
+		var title: DetailsView = app.page.get_child(0)
+		pages.append(title)
+		if index == 1:
+			title.scroll.scroll_vertical = 240
+			title.cast_carousel.scroll.scroll_horizontal = 180
+		title.person_requested.emit(api.people[index])
+		await settle()
+		var person: LibraryView = app.page.get_child(0)
+		pages.append(person)
+		if index == 1:
+			person.field.text = "Movie"
+			person.field.text_submitted.emit(person.field.text)
+			await settle()
+			person.scroll.scroll_vertical = 400
+		if index == 0:
+			await app.navigation.details({"Id": "show"}, api.seasons_list[1])
+		else:
+			await app.navigation.details({"Id": "movie%d" % index})
+		await settle()
+	return pages
+
+func check_credit_history(app: Node, api: FixtureApi) -> void:
+	var pages := await build_credit_history(app, api)
+	check(app.navigation.credit_history.size() == 6, "A long chain keeps every Back destination")
+	for index in range(4): check(not is_instance_valid(pages[index]), "Older credit page %d is freed" % index)
+	for index in [5, 4]:
+		app.page.get_child(0).back_button.pressed.emit()
+		await settle()
+		check(app.page.get_child(0) == pages[index], "The two most recent credit pages are reused")
+	app.page.get_child(0).back_button.pressed.emit()
+	await settle()
+	var restored: LibraryView = app.page.get_child(0)
+	check("PersonIds=person1" in api.credits_query and "ExcludeItemIds=show" in api.credits_query, "Rebuilt credits keep the person and originating title")
+	check(restored.search == "Movie" and restored.field.text == "Movie" and restored.scroll.scroll_vertical == 400, "Rebuilt credits restore the search and scroll position")
+	api.fail_details = true
+	restored.back_requested.emit()
+	await settle()
+	check(app.page.get_child(0) == restored and app.navigation.credit_history.size() == 3, "A failed title reload leaves Back available for retry")
+	api.fail_details = false
+	restored.back_requested.emit()
+	await settle()
+	var series: DetailsView = app.page.get_child(0)
+	check(series.item.Id == "show" and series.series_browser.selected_season.Id == "season-two", "Retry rebuilds the series with its selected season")
+	check(series.scroll.scroll_vertical == 240 and series.cast_carousel.scroll.scroll_horizontal == 180, "Rebuilding a series restores both title and cast scroll positions")
+	series.back_button.pressed.emit()
+	await settle()
+	api.hold_details = true
+	app.page.get_child(0).back_requested.emit()
+	app.navigation.open_library("movies", "Movies")
+	api.release_details.emit()
+	await settle()
+	check(app.navigation.credit_history.is_empty() and app.page.get_child(0).library_id == "movies", "A delayed Back response cannot replace the library")
