@@ -88,11 +88,11 @@ func query(values: Dictionary) -> String:
 		pairs.append(str(key).uri_encode() + "=" + str(values[key]).uri_encode())
 	return "?" + "&".join(pairs)
 
-func library(search: String = "", offset: int = 0, parent_id: String = "") -> Dictionary:
-	return await _browse_titles(search, offset, parent_id, false)
+func library(search: String = "", offset: int = 0, parent_id: String = "", restore_order: bool = false) -> Dictionary:
+	return await _browse_titles(search, offset, parent_id, false, restore_order)
 
-func favourites(search: String, offset: int) -> Dictionary:
-	return await _browse_titles(search, offset, "", true)
+func favourites(search: String, offset: int, restore_order: bool = false) -> Dictionary:
+	return await _browse_titles(search, offset, "", true, restore_order)
 
 func person_titles(person_id: String, excluded_title_id: String, search: String, offset: int) -> Dictionary:
 	var values := {
@@ -105,7 +105,7 @@ func person_titles(person_id: String, excluded_title_id: String, search: String,
 	if not search.is_empty(): values["SearchTerm"] = search
 	return await request("/Items" + query(values))
 
-func _browse_titles(search: String, offset: int, parent_id: String, favourites_only: bool) -> Dictionary:
+func _browse_titles(search: String, offset: int, parent_id: String, favourites_only: bool, restore_order: bool) -> Dictionary:
 	var values := {"UserId": user_id, "Recursive": "true", "IncludeItemTypes": "Movie,Series,Video,MusicVideo,Photo", "Fields": "Overview,UserData", "Limit": 25, "StartIndex": offset, "SortBy": library_sort_by, "SortOrder": library_sort_order}
 	if favourites_only:
 		values["IsFavorite"] = "true"
@@ -116,16 +116,16 @@ func _browse_titles(search: String, offset: int, parent_id: String, favourites_o
 	if not search.is_empty(): values["SearchTerm"] = search
 	if not parent_id.is_empty(): values["ParentId"] = parent_id
 	if values["SortBy"] == "Random":
-		return await _random_library(values, offset)
+		return await _random_library(values, offset, restore_order)
 	return await request("/Items" + query(values))
 
-func folder_items(search: String = "", offset: int = 0, parent_id: String = "") -> Dictionary:
+func folder_items(search: String = "", offset: int = 0, parent_id: String = "", restore_order: bool = false) -> Dictionary:
 	var values := {"UserId": user_id, "ParentId": parent_id, "Recursive": "false" if search.is_empty() else "true", "IncludeItemTypes": "Folder,PhotoAlbum,Video,MusicVideo,Photo", "Fields": "Overview,UserData", "Limit": 25, "StartIndex": offset, "SortBy": library_sort_by, "SortOrder": library_sort_order}
 	if not search.is_empty(): values["SearchTerm"] = search
-	if values["SortBy"] == "Random": return await _random_library(values, offset)
+	if values["SortBy"] == "Random": return await _random_library(values, offset, restore_order)
 	return await request("/Items" + query(values))
 
-func collection_items(search: String, offset: int, parent_id: String, inside_collection: bool) -> Dictionary:
+func collection_items(search: String, offset: int, parent_id: String, inside_collection: bool, restore_order: bool = false) -> Dictionary:
 	if inside_collection: return await _collection_members(search, offset, parent_id)
 	var values := {
 		"UserId": user_id, "ParentId": parent_id, "Recursive": "true", "IncludeItemTypes": "BoxSet",
@@ -133,7 +133,7 @@ func collection_items(search: String, offset: int, parent_id: String, inside_col
 		"SortBy": library_sort_by, "SortOrder": library_sort_order,
 	}
 	if not search.is_empty(): values["SearchTerm"] = search
-	if library_sort_by == "Random": return await _random_library(values, offset)
+	if library_sort_by == "Random": return await _random_library(values, offset, restore_order)
 	return await request("/Items" + query(values))
 
 func _collection_members(search: String, offset: int, collection_id: String) -> Dictionary:
@@ -156,9 +156,9 @@ func _collection_members(search: String, offset: int, collection_id: String) -> 
 			return item.get("Type") in COLLECTION_MEMBER_TYPES and (search.is_empty() or str(item.get("Name", "")).containsn(search)))
 	return {"ok": true, "data": {"Items": matches, "TotalRecordCount": total, "NextStartIndex": offset}}
 
-func _random_library(values: Dictionary, offset: int) -> Dictionary:
+func _random_library(values: Dictionary, offset: int, restore_order: bool) -> Dictionary:
 	var key := JSON.stringify([server, user_id, values.get("ParentId", ""), values.get("SearchTerm", ""), values.get("Recursive", ""), values.get("IncludeItemTypes", "")])
-	var ids := _random_snapshot(key, offset)
+	var ids := _random_snapshot(key, offset == 0 and not restore_order)
 	if ids.is_empty():
 		var catalog := values.duplicate()
 		for field in ["Limit", "StartIndex", "Fields"]: catalog.erase(field)
@@ -169,10 +169,10 @@ func _random_library(values: Dictionary, offset: int) -> Dictionary:
 		for item in snapshot.data.get("Items", []): ids.append(str(item.Id))
 	return await _random_page(values, ids, offset)
 
-func _random_snapshot(key: String, offset: int) -> Array:
+func _random_snapshot(key: String, reshuffle: bool) -> Array:
 	var ids: Array = random_library_ids.get(key, [])
 	# Each refresh owns its array so late responses cannot overwrite a newer snapshot.
-	if offset == 0 or ids.is_empty(): ids = []
+	if reshuffle or ids.is_empty(): ids = []
 	random_library_ids.erase(key)
 	random_library_ids[key] = ids
 	if random_library_ids.size() > MAX_RANDOM_SNAPSHOTS:

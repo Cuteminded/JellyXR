@@ -8,7 +8,7 @@ class FixtureApi extends JellyfinClient:
 	func views() -> Dictionary:
 		return {"ok": true, "data": {"Items": [{"Id": "collections", "Name": "Collections", "CollectionType": "boxsets"}]}}
 
-	func collection_items(search: String, offset: int, parent_id: String, inside_collection: bool) -> Dictionary:
+	func collection_items(search: String, offset: int, parent_id: String, inside_collection: bool, _restore_order: bool = false) -> Dictionary:
 		calls.append([search, offset, parent_id, inside_collection])
 		var items: Array = []
 		var total := 0

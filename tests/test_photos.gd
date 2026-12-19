@@ -13,7 +13,7 @@ class FixtureView extends PhotoView:
 
 class SequenceApi extends JellyfinClient:
 	var calls: Array = []
-	func library(term: String = "", start: int = 0, parent: String = "") -> Dictionary:
+	func library(term: String = "", start: int = 0, parent: String = "", _restore_order: bool = false) -> Dictionary:
 		calls.append([term, start, parent])
 		return {"ok": true, "data": {"Items": [{"Id": "video", "Type": "Video"}] if start == 25 else [{"Id": "next", "Type": "Photo"}], "TotalRecordCount": 27}}
 
@@ -25,10 +25,10 @@ class LibraryApi extends JellyfinClient:
 	signal release_ancestors
 	signal release_page
 
-	func folder_items(_term: String = "", _start: int = 0, _parent: String = "") -> Dictionary:
+	func folder_items(_term: String = "", _start: int = 0, _parent: String = "", _restore_order: bool = false) -> Dictionary:
 		return {"ok": true, "data": {"Items": [PHOTO, SECOND]}}
 
-	func library(_term: String = "", _start: int = 0, _parent: String = "") -> Dictionary:
+	func library(_term: String = "", _start: int = 0, _parent: String = "", _restore_order: bool = false) -> Dictionary:
 		if _start == 1:
 			await release_page
 			return {"ok": true, "data": {"Items": [SECOND], "TotalRecordCount": 2}}

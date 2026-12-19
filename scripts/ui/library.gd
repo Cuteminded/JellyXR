@@ -217,10 +217,11 @@ func _start_grid(items: Array) -> void:
 	content.add_child(grid)
 
 func _fetch_page() -> Dictionary:
-	if favourites_only: return await api.favourites(search, offset)
-	if collection_mode: return await api.collection_items(search, offset, parent_id(), not folder_path.is_empty())
-	if folder_mode: return await api.folder_items(search, offset, parent_id())
-	return await api.library(search, offset, library_id)
+	var restore_order := restore_scroll >= 0
+	if favourites_only: return await api.favourites(search, offset, restore_order)
+	if collection_mode: return await api.collection_items(search, offset, parent_id(), not folder_path.is_empty(), restore_order)
+	if folder_mode: return await api.folder_items(search, offset, parent_id(), restore_order)
+	return await api.library(search, offset, library_id, restore_order)
 
 func _choose_hero(items: Array) -> Dictionary:
 	var previous_id := str(previous_hero_ids.get(library_id, ""))

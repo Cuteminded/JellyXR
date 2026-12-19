@@ -6,7 +6,7 @@ class FixtureApi extends JellyfinClient:
 	var pause_at_offset := -1
 	signal release_request
 
-	func folder_items(term: String = "", start: int = 0, parent: String = "") -> Dictionary:
+	func folder_items(term: String = "", start: int = 0, parent: String = "", _restore_order: bool = false) -> Dictionary:
 		calls.append([term, start, parent])
 		if start == pause_at_offset:
 			pause_at_offset = -1

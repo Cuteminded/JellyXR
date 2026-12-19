@@ -30,7 +30,7 @@ class FixtureApi extends JellyfinClient:
 		favourite_requests.append(path)
 		return {"ok": true, "data": {"Items": [{"Id": "saved", "Name": "Saved movie"}], "TotalRecordCount": 1}}
 
-	func library(term: String = "", start: int = 0, _parent: String = "") -> Dictionary:
+	func library(term: String = "", start: int = 0, _parent: String = "", _restore_order: bool = false) -> Dictionary:
 		calls.append([term, start])
 		await get_tree().process_frame
 		if fail_next:

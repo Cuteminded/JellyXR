@@ -4,8 +4,21 @@ class FixtureApi extends JellyfinClient:
 	var calls: Array = []
 	var fail_next := false
 	var total := 72
+	var catalogs := 0
 
-	func library(term: String = "", start: int = 0, parent: String = "") -> Dictionary:
+	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, _body: Dictionary = {}) -> Dictionary:
+		var items := []
+		if "SortBy=Random" in path:
+			catalogs += 1
+			for index in range(total): items.append({"Id": str(index)})
+			if catalogs % 2 == 0: items.reverse()
+		else:
+			for id in path.get_slice("Ids=", 1).get_slice("&", 0).uri_decode().split(","):
+				items.append({"Id": id, "Name": "Movie " + id, "Type": "Movie"})
+		return {"ok": true, "data": {"Items": items}}
+
+	func library(term: String = "", start: int = 0, parent: String = "", restore_order: bool = false) -> Dictionary:
+		if library_sort_by == "Random": return await super.library(term, start, parent, restore_order)
 		calls.append([term, start, parent])
 		await get_tree().process_frame
 		if fail_next:
@@ -16,8 +29,8 @@ class FixtureApi extends JellyfinClient:
 			items.append({"Id": str(index), "Name": "Movie %d" % index, "Type": "Movie"})
 		return {"ok": true, "data": {"Items": items, "TotalRecordCount": total}}
 
-	func folder_items(term: String = "", start: int = 0, parent: String = "") -> Dictionary:
-		return await library(term, start, parent)
+	func folder_items(term: String = "", start: int = 0, parent: String = "", restore_order: bool = false) -> Dictionary:
+		return await library(term, start, parent, restore_order)
 
 	func extras(_id: String) -> Dictionary:
 		return {"ok": true, "data": {"Items": []}}
@@ -45,10 +58,32 @@ func load_and_scroll(view: LibraryView, position: int) -> void:
 	view.scroll.scroll_vertical = position
 	await settle()
 
+func check_random_return(app: Node, api: FixtureApi) -> void:
+	app.settings.library_sort_by = "Random"
+	app.navigation.open_library("movies", "Movies")
+	await settle()
+	var view: LibraryView = app.page.get_child(0)
+	await load_and_scroll(view, 1500)
+	var ids := view.grid.ids
+	await app.navigation.details(view.grid.cache.items[28])
+	app.page.get_child(0).back_button.pressed.emit()
+	await settle()
+	view = app.page.get_child(0)
+	check(view.scroll.scroll_vertical == 1500 and view.grid.ids == ids, "Back restores the same randomly sorted movies at the saved position")
+	check(api.catalogs == 1, "Back reuses the random catalog across pages")
+	view.refresh()
+	await settle()
+	check(api.catalogs == 2 and view.grid.ids[0] == str(api.total - 1), "Refreshing requests a new shuffle")
+	app.navigation.open_library("movies", "Movies")
+	await settle()
+	check(api.catalogs == 3 and app.page.get_child(0).grid.ids[0] == "0", "Reopening from the sidebar requests a new shuffle")
+	app.settings.library_sort_by = "SortName"
+
 func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
+	app.settings.library_sort_by = "SortName"
 	app.shell.content_reveal_delay = 0.0
 	app.api.queue_free()
 	var api := FixtureApi.new()
@@ -91,6 +126,7 @@ func run_checks() -> void:
 	await settle()
 	view = app.page.get_child(0)
 	check(view.search.is_empty() and view.scroll.scroll_vertical == 0, "Sidebar navigation starts a fresh library visit")
+	await check_random_return(app, api)
 	app.shell.set_libraries([{"Id": "folders", "Name": "Videos", "CollectionType": "homevideos"}])
 	app.navigation.open_library("folders", "Videos")
 	await settle()

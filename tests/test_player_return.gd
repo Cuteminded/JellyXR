@@ -30,7 +30,7 @@ class FixtureApi extends JellyfinClient:
 		if fail_details: return {"ok": false, "error": "Details unavailable."}
 		return {"ok": true, "data": {"Id": id, "Name": "Selected series" if id == "show" else "Selected movie", "Type": "Series" if id == "show" else "Movie", "MediaSources": [], "UserData": {"PlaybackPositionTicks": 7200000000}}}
 
-	func library(_term: String = "", _offset: int = 0, _parent: String = "") -> Dictionary:
+	func library(_term: String = "", _offset: int = 0, _parent: String = "", _restore_order: bool = false) -> Dictionary:
 		if hold_library: await release_library
 		if fail_library: return {"ok": false, "error": "Library unavailable."}
 		return await request("/Items")

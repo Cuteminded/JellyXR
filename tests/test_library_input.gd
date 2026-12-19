@@ -3,7 +3,7 @@ extends SceneTree
 class FixtureApi extends JellyfinClient:
 	func resume_items() -> Dictionary:
 		return {"ok": true, "data": {"Items": []}}
-	func library(_search: String = "", _offset: int = 0, _parent_id: String = "") -> Dictionary:
+	func library(_search: String = "", _offset: int = 0, _parent_id: String = "", _restore_order: bool = false) -> Dictionary:
 		var items := []
 		for index in range(20):
 			items.append({"Id": str(index), "Name": "Movie %d" % index, "ImageTags": {}})
