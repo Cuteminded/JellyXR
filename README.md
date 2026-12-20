@@ -28,22 +28,22 @@ Other stores may be considered in the future depending on demand and feasibility
 > Untested / unlisted hardware may still work, but it has not been verified
 
 ### Standalone headsets
-| Device | Status | Build | Tested version |  |
-|---|---|---|---|---|
-| [Quest 1](https://www.meta.com/quest) | Working | Quest 1 | 0.3.0 | Testing depends on access to a borrowed headset. |
-| [Quest 3](https://www.meta.com/quest) | Working  | Android | 0.3.0 ||
-| [Steam Frame](https://store.steampowered.com/hardware/steamframe) | Working | Linux ARM64 | 0.3.0 | [Details](hardware_status/SteamFrame.md) |
+| Device | Status | Build |  |
+|---|---|---|---|
+| [Quest 1](https://www.meta.com/quest) | Working | Quest 1 | Testing depends on access to a borrowed headset. |
+| [Quest 3](https://www.meta.com/quest) | Working  | Android ||
+| [Steam Frame](https://store.steampowered.com/hardware/steamframe) | Working | Linux ARM64 | [More details](hardware_status/SteamFrame.md) |
 
 ### SteamVR
-| Runtime | Status | Build | Tested version |  |
-|---|---|---|---|---|
-| [SteamVR](https://store.steampowered.com/steamvr) | Working | Linux x64 | 0.3.0 | Tested on a Steam Machine.|
-| [SteamVR](https://store.steampowered.com/steamvr) | Working | Windows X64 | 0.3.0 ||
+| Runtime | Status | Build |  |
+|---|---|---|---|
+| [SteamVR](https://store.steampowered.com/steamvr) | Working | Linux x64 | Also tested on a Steam Machine. |
+| [SteamVR](https://store.steampowered.com/steamvr) | Working | Windows X64 ||
 
 #### Hardware through SteamVR
-| Device | Status | Build | Tested version | Credits |
-|---|---|---|---|---|
-| [PSVR 2](https://www.playstation.com/ps-vr2) | Working | Windows X64 | 0.2.X | Tested by [@jpablomsan](https://github.com/jpablomsan) |
+| Device | Status | Build | Credits |
+|---|---|---|---|
+| [PSVR 2](https://www.playstation.com/ps-vr2) | Working | Windows X64 | Tested by [@jpablomsan](https://github.com/jpablomsan) |
 
 ### Upcoming devices
 | Device | Status | Notes |
