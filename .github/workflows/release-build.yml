@@ -1,0 +1,34 @@
+name: Build release platform
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        type: string
+        required: true
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: inputs.platform == 'Android'
+    uses: ./.github/workflows/build-android.yml
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+  linux:
+    if: inputs.platform == 'Linux'
+    uses: ./.github/workflows/build-linux-appimage.yml
+    with:
+      fail_fast: true
+
+  windows:
+    if: inputs.platform == 'Windows'
+    uses: ./.github/workflows/build-windows.yml

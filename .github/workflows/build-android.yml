@@ -73,6 +73,11 @@ jobs:
           printf '%s\n' "${GODOT_VERSION}.stable" > android/.build_version
           chmod +x android/build/gradlew
 
+      - name: Prefer Google's Maven Central mirror
+        run: |
+          sed -i 's|mavenCentral()|maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }; mavenCentral()|g' \
+            native/settings.gradle android/build/settings.gradle android/build/build.gradle
+
       - name: Restore shared Android signing keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
