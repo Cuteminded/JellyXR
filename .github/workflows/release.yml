@@ -11,27 +11,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+
   test:
     name: Test
     uses: ./.github/workflows/tests.yml
 
-  build:
-    name: ${{ matrix.platform }}
+  android:
+    name: Android
     needs: test
-    strategy:
-      fail-fast: true
-      matrix:
-        platform: [Android, Linux, Windows]
-    uses: ./.github/workflows/release-build.yml
-    with:
-      platform: ${{ matrix.platform }}
+    uses: ./.github/workflows/build-android.yml
     secrets:
-      ANDROID_KEYSTORE_BASE64: ${{ matrix.platform == 'Android' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ matrix.platform == 'Android' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+  linux:
+    name: Linux
+    needs: test
+    uses: ./.github/workflows/build-linux-appimage.yml
+
+  windows:
+    name: Windows
+    needs: test
+    uses: ./.github/workflows/build-windows.yml
 
   artifact:
     name: Zip all artifacts into a single archive
-    needs: build
+    needs: [android, linux, windows]
     runs-on: ubuntu-latest
     steps:
       - name: Set up artifact directory
