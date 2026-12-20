@@ -47,6 +47,10 @@ class LibraryApi extends JellyfinClient:
 func _initialize() -> void:
 	call_deferred("run_checks")
 
+func complete_photo(loader: PhotoView, texture: Texture2D) -> void:
+	loader.request.cancel_request()
+	loader.photo_ready.emit(texture)
+
 func run_checks() -> void:
 	var sequence := PhotoSequence.new()
 	sequence.items = [{"Id": "first", "Type": "Photo"}]
@@ -115,7 +119,7 @@ func run_checks() -> void:
 	var room_transform: Transform3D = app.world.room_transform
 	app.world.camera.position += Vector3(0.5, 0.2, 0.3)
 	app.world.camera.rotation.y += 0.6
-	app.photos.show_texture(texture)
+	complete_photo(app.photos.photo_loader, texture)
 	assert(not indicator.visible, "A ready photo clears loading feedback")
 	assert(app.screen.global_transform.is_equal_approx(screen_transform), "Opening a photo preserves screen placement after head movement")
 	assert(app.world.room_transform.is_equal_approx(room_transform), "Opening a photo does not recenter the room")
@@ -173,7 +177,7 @@ func check_cancelled_step(app: Node, texture: Texture2D) -> void:
 	app.shell.set_signed_in(true)
 	app.navigation.open_library("", "Home")
 	app.navigation.details(LibraryApi.PHOTO)
-	app.photos.show_texture(texture)
+	complete_photo(app.photos.photo_loader, texture)
 	var sequence: PhotoSequence = app.photos.sequence
 	sequence.items = [LibraryApi.PHOTO]
 	sequence.offset = 1
@@ -205,7 +209,7 @@ func check_library_defaults(app: Node, texture: Texture2D) -> void:
 	app.navigation.details(LibraryApi.PHOTO)
 	assert(app.display.mode == Stereo.Mode.HALF_TOP_BOTTOM and app.display.projection_mode == VideoProjection.Mode.EQUIRECTANGULAR_180,
 		"An untagged photo in an album uses its library's stereo and projection defaults")
-	app.photos.show_texture(texture)
+	complete_photo(app.photos.photo_loader, texture)
 	assert(app.world.panoramic and app.display.material.get_shader_parameter("top_bottom") == true)
 	await app._step_photo(1)
 	assert(app.display.mode == Stereo.Mode.HALF_TOP_BOTTOM and api.ancestry_requests.is_empty(),
