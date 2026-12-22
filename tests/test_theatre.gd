@@ -26,6 +26,7 @@ func run_checks() -> void:
 		if "--capture" in OS.get_cmdline_user_args(): await capture(room, environment)
 		room.free()
 	await check_environment_switching()
+	await check_fixed_screen_modes()
 	await check_first_use_after_panorama()
 	await check_saved_rooms()
 	print("Viewing room failures: ", failures)
@@ -167,6 +168,61 @@ func check_cached_theatre(app: Node, view: SettingsView, room: ViewingRoom, fram
 	check_lighting(room, 0.335)
 	check(room.global_transform.is_equal_approx(cached_transform), "Reopening Theatre preserves its placement.")
 	check(app.screen.global_transform.is_equal_approx(room.projection_transform()), "The video remounts on the cached screen.")
+
+func check_fixed_screen_modes() -> void:
+	var app: Node = load("res://scenes/main.tscn").instantiate()
+	app.settings = FixtureSettings.new()
+	app.settings.environment = "Cinema"
+	root.add_child(app)
+	app.viewport.get_parent().hide()
+	app.screen.show()
+	var world: ViewingWorld = app.world
+	var size := world.active_room.screen_size
+	var mount := world.screen.global_transform
+	app.display.video_size = Vector2i(400, 200)
+	app.display.select_stereo(Stereo.Mode.FULL_SBS)
+	check(picture_size(world).is_equal_approx(Vector2(size.y, size.y)), "Fit preserves the square picture per eye.")
+	app.settings.fixed_screen_mode = "zoom"
+	app.display.resize()
+	check(picture_size(world).is_equal_approx(size), "Zoom fills the fixed screen.")
+	check(world.material.get_shader_parameter("visible_fraction").is_equal_approx(Vector2(1, 1 / size.aspect())), "Zoom crops tall pictures vertically per eye.")
+	check(world.skip_screen_size.is_equal_approx(Vector3(size.x, size.aspect(), 0)), "Overlays follow the visible picture.")
+	if DisplayServer.get_name() != "headless": await check_crop(world, Rect2i(0, 50, 200, 100))
+	app.display.select_stereo(Stereo.Mode.TOP_BOTTOM)
+	check(world.material.get_shader_parameter("visible_fraction").is_equal_approx(Vector2(size.aspect() / 4, 1)), "Zoom crops wide pictures horizontally per eye.")
+	if DisplayServer.get_name() != "headless": await check_crop(world, Rect2i(80, 0, 240, 100))
+	app.settings.fixed_screen_mode = "stretch"
+	app.display.resize()
+	check(picture_size(world).is_equal_approx(size), "Stretch fills the fixed screen.")
+	check(world.material.get_shader_parameter("visible_fraction") == Vector2.ONE, "Stretch shows the whole frame.")
+	check(world.screen.global_transform.is_equal_approx(mount), "Scaling never moves the screen.")
+	app.settings.fixed_screen_mode = "zoom"
+	app.display.resize()
+	app.display.select_projection(VideoProjection.Mode.EQUIRECTANGULAR_180)
+	check(world.material.get_shader_parameter("visible_fraction") == Vector2.ONE, "Panoramas clear the crop.")
+	app.display.select_projection(VideoProjection.Mode.SCREEN)
+	app.settings.environment = "Void"
+	app.display.change_environment()
+	check(world.material.get_shader_parameter("visible_fraction") == Vector2.ONE, "Floating screens clear the crop.")
+	app.queue_free()
+	await process_frame
+
+func picture_size(world: ViewingWorld) -> Vector2:
+	var bounds := world.screen.mesh.get_aabb().size
+	return Vector2(bounds.x, bounds.y)
+
+func check_crop(world: ViewingWorld, centre: Rect2i) -> void:
+	var frame := Image.create(400, 200, false, Image.FORMAT_RGB8)
+	frame.fill(Color.RED)
+	frame.fill_rect(centre, Color.GREEN)
+	world.material.set_shader_parameter("video_texture", ImageTexture.create_from_image(frame))
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var offset: Vector2 = corner * world.active_room.screen_size * 0.45
+		var pixel := world.camera.unproject_position(world.screen.to_global(Vector3(offset.x, offset.y, 0)))
+		check(image.get_pixelv(Vector2i(pixel)).g > 0.9, "Zoom shows only the centred green area of the first eye at %s." % corner)
 
 func check_first_use_after_panorama() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()

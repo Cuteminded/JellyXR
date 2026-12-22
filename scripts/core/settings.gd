@@ -4,6 +4,7 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 const SCREEN_HEIGHT_ORIGIN := -0.2
 const SCREEN_KEYS := ["width", "distance", "height", "curvature"]
+const FIXED_SCREEN_MODES := ["fit", "zoom", "stretch"]
 const ROOMS := ["Theatre", "Cinema", "Living Room"]
 const ENVIRONMENTS := ["Void", "Passthrough"] + ROOMS
 const PLAYBACK_MODES := ["auto", "original", "transcoded"]
@@ -31,6 +32,7 @@ var width := 3.6
 var distance := 3.0
 var height := 0.0
 var curvature := 0.0
+var fixed_screen_mode := "fit"
 var environment := "Void"
 var room_lighting := 100.0
 var screen_lighting := 0.0
@@ -66,6 +68,8 @@ func load_settings(path: String = PATH) -> void:
 		var saved_origin := float(config.get_value("screen", "height_origin", 0.0))
 		height = clampf(saved_height + saved_origin - SCREEN_HEIGHT_ORIGIN, -2.0, 2.0)
 	curvature = clampf(config.get_value("screen", "curvature", curvature), 0.0, 1.2)
+	fixed_screen_mode = str(config.get_value("screen", "fixed_screen_mode", "fit"))
+	if fixed_screen_mode not in FIXED_SCREEN_MODES: fixed_screen_mode = "fit"
 	follow_screen = config.get_value("screen", "follow_screen", false) == true
 	environment = str(config.get_value("screen", "environment", "Void"))
 	if environment not in ENVIRONMENTS: environment = "Void"
@@ -141,6 +145,7 @@ func save(path: String = PATH) -> Error:
 	for key in SCREEN_KEYS:
 		config.set_value("screen", key, get(key))
 	config.set_value("screen", "height_origin", SCREEN_HEIGHT_ORIGIN)
+	config.set_value("screen", "fixed_screen_mode", fixed_screen_mode)
 	config.set_value("screen", "environment", environment)
 	config.set_value("screen", "room_lighting", room_lighting)
 	config.set_value("screen", "screen_lighting", screen_lighting)

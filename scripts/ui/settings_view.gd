@@ -25,6 +25,7 @@ var projection_mode := VideoProjection.Mode.SCREEN
 var passthrough_supported := false
 var sort_choices: GridContainer
 var screen_dimensions: GridContainer
+var fixed_screen_choices: HFlowContainer
 var reset_screen_button: Button
 var playback_choices: VBoxContainer
 var transcode_choices: HFlowContainer
@@ -426,7 +427,7 @@ func _save_playback() -> void:
 
 func _build_transcode_options(parent: VBoxContainer) -> void:
 	parent = _card(parent, "Transcoded resolution")
-	transcode_choices = _playback_choice_row(parent)
+	transcode_choices = _choice_row(parent)
 	var group := ButtonGroup.new()
 	for resolution in JellyXRSettings.TRANSCODE_PRESETS:
 		var preset: Dictionary = JellyXRSettings.TRANSCODE_PRESETS[resolution]
@@ -436,14 +437,14 @@ func _build_transcode_options(parent: VBoxContainer) -> void:
 
 func _build_transcode_fps(parent: VBoxContainer) -> void:
 	parent = _card(parent, "Maximum transcoding frame rate")
-	transcode_fps_choices = _playback_choice_row(parent)
+	transcode_fps_choices = _choice_row(parent)
 	var group := ButtonGroup.new()
 	for fps in JellyXRSettings.TRANSCODE_MAX_FPS_OPTIONS:
 		_choice("%d fps" % fps, settings.transcode_max_fps == fps, group, transcode_fps_choices,
 			func(): settings.transcode_max_fps = fps; _save_playback())
 	_hint("Applies when Automatic or Transcoded converts the video.", parent)
 
-func _playback_choice_row(parent: VBoxContainer) -> HFlowContainer:
+func _choice_row(parent: VBoxContainer) -> HFlowContainer:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 12)
@@ -466,6 +467,18 @@ func _choice(title: String, selected: bool, group: ButtonGroup, parent: Node, ac
 
 func _build_screen(parent: VBoxContainer) -> void:
 	_build_screen_position(parent)
+	var card := _card(parent, "Picture size on fixed screens")
+	_hint("Applies to Theatre, Cinema and Living Room.", card)
+	fixed_screen_choices = _choice_row(card)
+	var group := ButtonGroup.new()
+	var labels := {"fit": "Fit", "zoom": "Zoom to fill", "stretch": "Stretch"}
+	for mode in JellyXRSettings.FIXED_SCREEN_MODES:
+		_choice(labels[mode], mode == settings.fixed_screen_mode, group, fixed_screen_choices, _select_fixed_screen_mode.bind(mode))
+
+func _select_fixed_screen_mode(mode: String) -> void:
+	settings.fixed_screen_mode = mode
+	screen_shape_changed.emit()
+	_save()
 
 func _build_screen_position(parent: VBoxContainer) -> void:
 	parent = _card(parent)
@@ -476,7 +489,10 @@ func _build_screen_position(parent: VBoxContainer) -> void:
 	Widgets.label("Screen position", header, 26).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset_screen_button = Widgets.button("Reset to defaults", _reset_screen, header)
 	reset_screen_button.tooltip_text = "Reset screen size and position. Keep your environment and video format."
-	_hint(_screen_position_hint(), parent)
+	if projection_mode != VideoProjection.Mode.SCREEN:
+		_hint("Screen position does not affect 180° or 360° video. Recenter to change your forward direction.", parent)
+	elif settings.has_fixed_screen():
+		_hint("%s has a fixed screen. Choose Void or Passthrough on the Environment page to adjust it." % settings.environment, parent)
 	screen_dimensions = GridContainer.new()
 	screen_dimensions.columns = 2
 	screen_dimensions.add_theme_constant_override("h_separation", 24)
@@ -492,15 +508,7 @@ func _screen_adjusted(delta: float, key: String) -> void:
 		"distance": screen_offset_changed.emit(Vector3.FORWARD * delta)
 		"height": screen_offset_changed.emit(Vector3.UP * delta)
 
-func _screen_position_hint() -> String:
-	if projection_mode != VideoProjection.Mode.SCREEN:
-		return "Screen position does not affect 180° or 360° video. Recenter to change your forward direction."
-	if settings.has_fixed_screen():
-		return "%s has a fixed screen. Choose Void or Passthrough on the Environment page to adjust it." % settings.environment
-	return "Set the screen size, distance, height and curve."
-
 func _build_environment(parent: VBoxContainer) -> void:
-	_hint("Choose a background for your screen.", parent)
 	environment_choices = VBoxContainer.new()
 	environment_choices.add_theme_constant_override("separation", 16)
 	parent.add_child(environment_choices)

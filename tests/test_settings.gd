@@ -43,6 +43,7 @@ func run_checks() -> void:
 	check(legacy.save(legacy_path) == OK, "Legacy screen height fixture can be saved")
 	var migrated := JellyXRSettings.new()
 	migrated.load_settings(legacy_path)
+	check(migrated.fixed_screen_mode == "fit", "Existing settings keep the whole picture on fixed screens.")
 	check(migrated.room_lighting == 100.0, "Existing settings preserve full room lighting.")
 	check(migrated.screen_lighting == 0.0, "Screen lighting defaults to off when no value was saved.")
 	check(is_equal_approx(migrated.height, 0.0) and is_equal_approx(migrated.screen_height_offset(), -0.2), "Existing lowered screen positions become zero without moving the screen")
@@ -55,6 +56,7 @@ func run_checks() -> void:
 	settings.library_sort_order = "Descending"
 	settings.set_library_preferences("library-id", {"stereo": Stereo.Mode.FULL_SBS, "projection": VideoProjection.Mode.EQUIRECTANGULAR_180, "hidden": true})
 	settings.environment = "Passthrough"
+	settings.fixed_screen_mode = "zoom"
 	settings.room_lighting = 0.0
 	settings.screen_lighting = 35.0
 	check(not settings.follow_screen, "Screen following is off by default.")
@@ -70,6 +72,7 @@ func run_checks() -> void:
 	check(restored.library_preferences("library-id") == settings.library_preferences("library-id"), "Library preferences survive a restart by ID.")
 	check(restored.library_preferences("other-id") == JellyXRSettings.LIBRARY_DEFAULTS, "Each library has independent defaults.")
 	check(restored.environment == "Passthrough", "Passthrough preference survives a restart.")
+	check(restored.fixed_screen_mode == "zoom", "Fixed screen scaling survives a restart even in Passthrough.")
 	check(restored.room_lighting == 0.0, "Room lights stay at minimum across restarts.")
 	check(restored.screen_lighting == 35.0, "Screen lighting is saved independently.")
 	check(restored.follow_screen, "Screen following survives a restart.")
@@ -81,6 +84,7 @@ func run_checks() -> void:
 	config.set_value("library", "sort_by", "Invalid")
 	config.set_value("library", "sort_order", "Invalid")
 	config.set_value("screen", "environment", "Invalid")
+	config.set_value("screen", "fixed_screen_mode", "Invalid")
 	config.set_value("screen", "room_lighting", 150)
 	config.set_value("screen", "screen_lighting", -10)
 	config.set_value("playback", "mode", "Invalid")
@@ -90,6 +94,7 @@ func run_checks() -> void:
 	restored.load_settings(path)
 	check(restored.library_sort_by == "SortName" and restored.library_sort_order == "Ascending", "Invalid sorting preferences use safe defaults.")
 	check(restored.environment == "Void", "Invalid environments fall back to Void.")
+	check(restored.fixed_screen_mode == "fit", "Invalid fixed screen modes fall back to Fit.")
 	check(restored.room_lighting == 100.0, "Room lighting cannot exceed full brightness.")
 	check(restored.screen_lighting == 0.0, "Screen lighting cannot be negative.")
 	check(restored.playback_mode == "auto", "Invalid playback preferences fall back to Automatic.")
@@ -165,6 +170,8 @@ func run_checks() -> void:
 	screen_tab.button_pressed = true
 	screen_tab.pressed.emit()
 	check(not view.sections[0].visible and view.sections[1].visible, "Screen settings are reachable through the section selector.")
+	if "--capture-fixed-screen" in OS.get_cmdline_user_args():
+		await capture("fixed-screen-settings")
 	var changes := []
 	view.screen_shape_changed.connect(func(): changes.append("shape"))
 	view.screen_offset_changed.connect(func(_offset: Vector3): changes.append("offset"))
@@ -186,6 +193,13 @@ func run_checks() -> void:
 	check(is_equal_approx(restored_slider.value, 3.6), "Reset updates displayed screen position values.")
 	if "--capture" in OS.get_cmdline_user_args():
 		await capture("settings-screen")
+	var fit: CheckBox = view.fixed_screen_choices.get_child(0)
+	var zoom: CheckBox = view.fixed_screen_choices.get_child(1)
+	check(fit.button_pressed and fit.text == "Fit", "Fit is selected by default.")
+	zoom.button_pressed = true
+	zoom.pressed.emit()
+	check(fixture.fixed_screen_mode == "zoom" and not fit.button_pressed, "Zoom replaces Fit.")
+	check(fixture.saves == 5 and changes.back() == "shape", "Scaling applies immediately and saves once.")
 	var environment_tab: Button = view.navigation_buttons[2]
 	environment_tab.button_pressed = true
 	environment_tab.pressed.emit()
@@ -200,6 +214,7 @@ func run_checks() -> void:
 	theatre_choice.button_pressed = true
 	theatre_choice.pressed.emit()
 	check(fixture.environment == "Theatre" and fixture.has_fixed_screen(), "Selecting Theatre enables fixed screen mode.")
+	check(view.fixed_screen_choices.get_child(1).button_pressed, "Rebuilding Screen preserves the selected scaling mode.")
 	check(not (view.screen_dimensions.get_child(0).get_child(1) as HSlider).editable, "Theatre has a fixed screen.")
 	check(view.environment_choices.find_children("*", "HSlider", true, false).is_empty(), "Lighting sliders only appear in the player.")
 	var saved := JellyXRSettings.new()

@@ -86,12 +86,19 @@ func resize() -> void:
 	var fixed_screen := world.active_room != null and not panoramic
 	if not panoramic: _update_screen_mount(fixed_screen)
 	var dimensions := Vector2(world.settings.width, world.settings.width / aspect_ratio)
+	var visible_fraction := Vector2.ONE
 	if panoramic: dimensions = Vector2(3.6, 3.6 / aspect_ratio)
 	elif fixed_screen:
-		dimensions = world.active_room.video_size(aspect_ratio)
+		var room := world.active_room
+		dimensions = room.video_size(aspect_ratio) if world.settings.fixed_screen_mode == "fit" else room.screen_size
+		if world.settings.fixed_screen_mode == "zoom":
+			var ratio := room.screen_size.aspect() / aspect_ratio
+			visible_fraction = Vector2(minf(1.0, ratio), minf(1.0, 1.0 / ratio))
+		aspect_ratio = dimensions.aspect()
 		if world.screen_lighting != null: world.screen_lighting.set_light_source(dimensions)
 	var curvature := 0.0 if fixed_screen or panoramic else world.settings.curvature
 	world.screen.mesh = null if panoramic else Stereo.mesh(dimensions.x, aspect_ratio, curvature)
+	material.set_shader_parameter("visible_fraction", visible_fraction)
 	material.set_shader_parameter("stereo", mode != Stereo.Mode.MONO)
 	material.set_shader_parameter("top_bottom", Stereo.is_top_bottom(mode))
 	world.player_overlay.fit_screen(dimensions.x, aspect_ratio, curvature)

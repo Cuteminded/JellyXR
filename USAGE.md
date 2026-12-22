@@ -124,7 +124,13 @@ Open **Settings**, then choose **Screen**. If your chosen background allows scre
 
 If the screen is facing the wrong way, look in the direction you want to watch and use your headset's recenter command.
 
-**Theatre**, **Cinema**, and **Living Room** have fixed screens. To move or resize the screen yourself, choose **Void** or **Passthrough** under **Settings > Environment**.
+**Theatre**, **Cinema**, and **Living Room** share the **Picture size on fixed screens** setting.
+
+- **Fit** (default) shows the whole picture with black bars when needed.
+- **Zoom to fill** crops the edges evenly to fill the screen while keeping the original proportions.
+- **Stretch** fills the screen without cropping. The picture may look wider or taller.
+
+To move or resize the screen yourself, choose **Void** or **Passthrough** under **Settings > Environment**.
 
 Select **Reset to defaults** on the Screen page to restore the usual screen size and position. This keeps your chosen background and video format. Settings are saved as you change them.
 
@@ -140,7 +146,7 @@ Open **Settings > Environment** and choose:
 | Cinema | A wide screen and tiered seating in a large, modern auditorium. |
 | Living Room | A sofa facing a 16:9 TV, with a view of the city at dusk. |
 
-If your device does not support Passthrough, you cannot select it. In rooms with a fixed screen, black bars keep the picture from looking stretched.
+If your device does not support Passthrough, you cannot select it.
 
 In Theatre, Cinema, and Living Room, open **Lighting** on the right side of the player bar. Use **Room lights** to dim the room. Use **Ambient lights** to adjust how strongly the colours in the video light up nearby surfaces. Set it to 0% to turn the effect off. Both settings apply to all three rooms.
 
