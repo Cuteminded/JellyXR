@@ -24,6 +24,7 @@ func _ready() -> void:
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 10)
 	scroll.add_child(body)
+	body.minimum_size_changed.connect(_fit_list)
 	status_row.custom_minimum_size.y = 60
 	status_row.add_theme_constant_override("separation", 12)
 	add_child(status_row)
@@ -49,33 +50,38 @@ func refresh() -> void:
 	var session: PlaybackSession = state.session
 	var subtitles: SubtitleTrack = state.subtitles
 	var busy: bool = state.get("busy", false)
+	var streams: Array = session.source.get("MediaStreams", []).filter(func(stream): return stream.get("Type", "") == kind)
+	if streams.is_empty():
+		_hint("No subtitles available." if kind == "Subtitle" else "No audio tracks.")
+	else:
+		_build_buttons(streams, session, subtitles, busy)
+		if kind == "Subtitle": _show_subtitle_status(subtitles, busy)
+	_fit_list()
+	scroll.set_deferred("scroll_vertical", scroll_position)
+
+func _build_buttons(streams: Array, session: PlaybackSession, subtitles: SubtitleTrack, busy: bool) -> void:
 	var original := session.active_playback_mode == "original"
 	var group := ButtonGroup.new()
 	var selected := subtitles.index if kind == "Subtitle" else session.selected_audio_index()
-	if original and kind == "Subtitle":
+	if original and kind == "Subtitle" and streams.any(func(stream): return not SubtitleTrack.supported(stream)):
 		_hint("Select Automatic to use picture subtitles.")
 		automatic_button = _button("Use Automatic for this video", func():
 			session.active_playback_mode = "auto"
 			refresh())
 		automatic_button.disabled = busy
 	if kind == "Subtitle": _track_button("Off", -1, selected, group, busy)
-	var count := 0
-	for stream in session.source.get("MediaStreams", []):
-		if stream.get("Type", "") != kind: continue
-		count += 1
+	for stream in streams:
 		var index := int(stream.get("Index", -1))
 		var label := str(stream.get("DisplayTitle", stream.get("Language", "Track %d" % index)))
 		var supported := kind == "Audio" or SubtitleTrack.supported(stream)
 		if not supported: label += "\nJellyfin converts the video."
 		_track_button(label, index, selected, group, busy or (original and not supported))
-	if count == 0: _hint("No %s tracks." % kind.to_lower())
+
+func _fit_list() -> void:
 	var list_height := maximum_height
-	if kind == "Subtitle":
-		status_row.show()
-		_show_subtitle_status(subtitles, busy)
+	if status_row.visible:
 		list_height -= status_row.custom_minimum_size.y + get_theme_constant("separation")
 	scroll.custom_minimum_size.y = minf(list_height, body.get_combined_minimum_size().y)
-	scroll.set_deferred("scroll_vertical", scroll_position)
 
 func _track_button(label: String, index: int, selected: int, group: ButtonGroup, disabled: bool) -> void:
 	var button := _button(label, func():
@@ -111,8 +117,10 @@ func update_subtitle_status() -> void:
 	var subtitles: SubtitleTrack = state.subtitles
 	for index in buttons: buttons[index].set_pressed_no_signal(index == subtitles.index)
 	_show_subtitle_status(subtitles, state.get("busy", false))
+	_fit_list()
 
 func _show_subtitle_status(subtitles: SubtitleTrack, busy: bool) -> void:
+	status_row.visible = not buttons.is_empty() and not subtitles.message.is_empty()
 	subtitle_status.text = subtitles.message
 	subtitle_status.add_theme_color_override("font_color", Color("ff9c9c") if subtitles.load_failed else Color("a4aec0"))
 	retry_button.visible = subtitles.load_failed

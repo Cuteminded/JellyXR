@@ -5,7 +5,7 @@ signal changed
 var cues: Array[Dictionary] = []
 var index := -1
 var delay_ms := 0
-var message := "Subtitles off"
+var message := ""
 var load_failed := false
 var request: HTTPRequest
 var generation := 0
@@ -21,7 +21,7 @@ func clear() -> void:
 	request = null
 	cues.clear()
 	index = -1
-	message = "Subtitles off"
+	message = ""
 	load_failed = false
 	changed.emit()
 
@@ -54,7 +54,7 @@ func select(api: JellyfinClient, item_id: String, source_id: String, selected: i
 	if cues.is_empty():
 		_fail("No readable subtitle cues were returned.")
 		return
-	message = "Subtitles ready"
+	message = ""
 	changed.emit()
 
 func _fail(reason: String) -> void:

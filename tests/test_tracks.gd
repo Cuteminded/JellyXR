@@ -125,6 +125,10 @@ func run_checks() -> void:
 	check(view.buttons[5].disabled and not view.buttons[-1].disabled, "Original playback keeps Off available and disables picture burn-in")
 	view.automatic_button.pressed.emit()
 	check(session.active_playback_mode == "auto" and not view.buttons[5].disabled, "Automatic playback enables picture subtitle selection")
+	session.active_playback_mode = "original"
+	session.source = {"MediaStreams": [{"Type": "Subtitle", "Index": 3, "Codec": "srt"}]}
+	view.refresh()
+	check(view.automatic_button == null and not view.buttons[3].disabled, "Text-only subtitles need no prompt to switch playback mode")
 	view.queue_free()
 	session.queue_free()
 	api.queue_free()
@@ -212,7 +216,7 @@ func check_app_switching() -> void:
 	var choices: PlayerTracksMenu = app.player_overlay.quick_access.tracks_menu
 	await app.playback.select_subtitle(5)
 	check(app.playback.session.burn_subtitles and app.playback.subtitles.index == 5 and video.paused, "Picture subtitle selection restarts playback and preserves pause")
-	check(choices.subtitle_status.text.begins_with("Picture subtitles") and not choices.retry_button.visible, "Picture subtitles explain burn-in without offering a download retry")
+	check(choices.status_row.visible and choices.subtitle_status.text.begins_with("Picture subtitles") and not choices.retry_button.visible, "Picture subtitles explain burn-in without offering a download retry")
 	await app.playback.select_subtitle(-1)
 	check(not app.playback.session.burn_subtitles and app.playback.subtitles.index == -1 and video.paused, "Turning off burned-in subtitles reopens a stream without them")
 	check(app.playback.session.method == "DirectStream", "Removing burn-in restores video copying when the decoder accepted the original video")
@@ -223,6 +227,7 @@ func check_app_switching() -> void:
 	app.player_overlay.close_menu()
 	for frame in range(6): await process_frame
 	check(not app.player_overlay.quick_access.visible and not app.playback.seeking, "An asynchronous track change does not reopen a dismissed Quick Access panel")
+	await check_short_track_lists(app, choices)
 	var many_streams: Array = []
 	for index in range(24): many_streams.append({"Type": "Audio", "Index": index, "DisplayTitle": "Audio track %d with a longer display title" % index})
 	app.playback.session.source["MediaStreams"] = many_streams
@@ -242,6 +247,27 @@ func check_app_switching() -> void:
 	app.queue_free()
 	await process_frame
 
+func check_short_track_lists(app: Node, choices: PlayerTracksMenu) -> void:
+	var session: PlaybackSession = app.playback.session
+	session.source["MediaStreams"] = [
+		{"Type": "Audio", "Index": 2, "DisplayTitle": "English - Dolby Digital Plus - Surround 5.1 - Default"},
+		{"Type": "Audio", "Index": 3, "DisplayTitle": "Dutch - Commentary with the director and cast - Stereo"}
+	]
+	app._show_tracks("Audio")
+	for frame in range(4): await process_frame
+	for index in [2, 3]:
+		var button: Button = choices.buttons[index]
+		check(button.size.y > button.custom_minimum_size.y, "The audio title wraps onto a second line")
+		check(choices.scroll.get_global_rect().encloses(button.get_global_rect()), "The full audio track button fits in the list")
+	check(not choices.scroll.get_v_scroll_bar().visible, "Two wrapped audio tracks fit without scrolling")
+	for mode in ["original", "auto"]:
+		session.active_playback_mode = mode
+		app.player_overlay.show_menu("subtitles")
+		app.playback.subtitles.clear()
+		for frame in range(4): await process_frame
+		check(choices.body.get_child_count() == 1 and choices.body.get_child(0) is Label and not choices.status_row.visible, "Without subtitles only one message is shown in " + mode)
+		check(choices.scroll.get_global_rect().encloses(choices.body.get_child(0).get_global_rect()), "The empty subtitle message fits without scrolling")
+
 func check_subtitle_status(app: Node, choices: PlayerTracksMenu) -> void:
 	var server := TCPServer.new()
 	if server.listen(0, "127.0.0.1") != OK:
@@ -255,7 +281,7 @@ func check_subtitle_status(app: Node, choices: PlayerTracksMenu) -> void:
 	app._show_tracks("Subtitle")
 	choices.buttons[3].pressed.emit()
 	for frame in range(4): await process_frame
-	check(choices.subtitle_status.text == "Loading subtitles..." and not choices.retry_button.visible, "Pending subtitles show loading feedback without a retry action")
+	check(choices.status_row.visible and choices.subtitle_status.text == "Loading subtitles..." and not choices.retry_button.visible, "Pending subtitles show loading feedback without a retry action")
 	track.request.request_completed.emit(HTTPRequest.RESULT_TIMEOUT, 0, PackedStringArray(), PackedByteArray())
 	for frame in range(4): await process_frame
 	check(choices.buttons[3].button_pressed and choices.subtitle_status.text == "Could not load subtitles." and choices.retry_button.is_visible_in_tree(), "A timeout shows a retry action for the selected track")
@@ -273,7 +299,10 @@ func check_subtitle_status(app: Node, choices: PlayerTracksMenu) -> void:
 	previous.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 500, PackedStringArray(), PackedByteArray())
 	check(choices.buttons[7].button_pressed and choices.subtitle_status.text == "Loading subtitles...", "A cancelled request cannot overwrite the next track's status")
 	track.request.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), "WEBVTT\n\n00:01.000 --> 00:04.000\nHello".to_utf8_buffer())
-	check(choices.subtitle_status.text == "Subtitles ready" and not choices.retry_button.visible, "Readable subtitles clear the failure")
+	await process_frame
+	await process_frame
+	check(choices.buttons[7].button_pressed and not choices.status_row.visible, "Loaded subtitles show only the selected track")
+	check(choices.scroll.size.y == choices.maximum_height, "The track list reclaims the status row after loading")
 	choices.buttons[-1].pressed.emit()
-	check(choices.subtitle_status.text == "Subtitles off" and not choices.retry_button.visible, "Turning subtitles off resets feedback")
+	check(choices.buttons[-1].button_pressed and not choices.status_row.visible, "Selecting Off leaves no extra subtitle message")
 	server.stop()
