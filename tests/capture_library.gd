@@ -23,7 +23,7 @@ func capture() -> void:
 	var library := LibraryView.new()
 	library.api = api
 	library.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	library.status.connect(func(message: String): shell.status.text = message)
+	library.status.connect(shell.set_status)
 	shell.page.add_child(library)
 	await create_timer(0.5).timeout
 	await RenderingServer.frame_post_draw

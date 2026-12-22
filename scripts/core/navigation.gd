@@ -18,7 +18,6 @@ var viewport: SubViewport
 var panel: MeshInstance3D
 var keyboard: VRKeyboard
 var page: VBoxContainer
-var status: Label
 var libraries_loaded := false
 var closing := false
 var library_generation := 0
@@ -36,7 +35,6 @@ func setup(ui: UiShell, menu: MeshInstance3D, input: VRKeyboard) -> void:
 	panel = menu
 	keyboard = input
 	page = ui.page
-	status = ui.status
 	viewport = ui.get_viewport()
 	shell.navigate.connect(open_library)
 	shell.screen_settings.connect(show_settings)
@@ -110,7 +108,7 @@ func open_library(id: String, title: String, folder_path: Array = [], navigation
 		if library == browsing_return_page:
 			browsing_return_status = message
 		else:
-			status.text = message)
+			shell.set_status(message))
 	library.loading_changed.connect(func(loading: bool):
 		if library.get_parent() != page: return
 		if loading: loading_page.generation = page_generation
@@ -127,7 +125,7 @@ func _show_downloads() -> void:
 	clear_credit_history()
 	clear_page()
 	shell.select(UiShell.DOWNLOADS_ID, UiShell.DOWNLOADS_TITLE)
-	status.text = ""
+	shell.set_status("")
 	page.add_child(DownloadsView.new())
 
 func load_libraries() -> void:
@@ -171,19 +169,19 @@ func details(item: Dictionary, season: Dictionary = {}) -> void:
 	clear_page()
 	shell.set_content_loading(true)
 	_add_details(detail, season)
-	status.text = "Ready."
+	shell.set_status("")
 	shell.finish_content_loading()
 
 func _load_details(id: String) -> Dictionary:
 	page_generation += 1
 	var current := page_generation
-	status.text = ""
+	shell.set_status("")
 	shell.set_content_loading(true)
 	var result := await api.details(id)
 	if current != page_generation: return {}
 	if not result.ok or result.data.is_empty():
 		shell.set_content_loading(false)
-		status.text = result.get("error", "Could not load details.")
+		shell.set_status(result.get("error", "Could not load details."))
 		return {}
 	return result.data
 
@@ -217,7 +215,7 @@ func _add_person(person: Dictionary, excluded_title_id: String, navigation_state
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.back_requested.connect(_restore_credit_page)
 	view.selected.connect(details)
-	status.text = ""
+	shell.set_status("")
 	page.add_child(view)
 	view.field.focus_entered.connect(func(): keyboard.edit.call_deferred(view.field, VRKeyboard.FieldType.SEARCH))
 	view.back_button.grab_focus.call_deferred()
@@ -227,7 +225,7 @@ func _remember_credit_page(view: Control) -> void:
 		"view": view,
 		"focus": viewport.gui_get_focus_owner(),
 		"heading": shell.heading.text,
-		"status": status.text,
+		"status": shell.status.text,
 	}
 	if view is PersonView:
 		entry.person = view.person
@@ -275,7 +273,7 @@ func _restore_credit_page() -> void:
 	else:
 		_add_details(detail, previous.season, previous.scroll)
 	shell.heading.text = previous.heading
-	status.text = previous.status
+	shell.set_status(previous.status)
 
 func clear_credit_history() -> void:
 	for entry in credit_history: _release_credit_view(entry)
@@ -311,7 +309,7 @@ func choose_media_version(item: Dictionary) -> void:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.disabled = selected.SelectedMediaSourceId.is_empty()
 		if index == 0: button.grab_focus.call_deferred()
-	status.text = "Select the version to play."
+	shell.set_status("")
 
 func return_to_title(item: Dictionary, refresh: bool = false) -> void:
 	if closing: return
@@ -358,16 +356,16 @@ func show_settings() -> void:
 	view.api = api
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	settings_opened.emit(view)
-	view.status.connect(func(message: String): status.text = message)
+	shell.set_status("")
+	view.status.connect(shell.set_status)
 	page.add_child(view)
-	status.text = "Changes take effect as you make them."
 
 func _preserve_browsing_page() -> void:
 	for child in page.get_children():
 		if child is LibraryView or child is DetailsView:
 			browsing_return_page = child
 			browsing_return_heading = shell.heading.text
-			browsing_return_status = status.text
+			browsing_return_status = shell.status.text
 			child.hide()
 			child.reparent(viewport)
 	clear_page(true)
@@ -382,5 +380,5 @@ func restore_browsing_page() -> void:
 	previous.reparent(page)
 	previous.show()
 	shell.heading.text = browsing_return_heading
-	status.text = browsing_return_status
+	shell.set_status(browsing_return_status)
 	panel.show()

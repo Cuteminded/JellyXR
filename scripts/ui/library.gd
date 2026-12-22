@@ -176,8 +176,7 @@ func _more(current: int) -> void:
 	var empty := "No favourites yet." if favourites_only and search.is_empty() else "No matching %s." % noun
 	if collection_mode and search.is_empty():
 		empty = "No collections yet." if folder_path.is_empty() else "No supported items in this collection."
-	var loaded_count := grid.cache.size()
-	status.emit("%d %s loaded" % [loaded_count, noun] if loaded_count > 0 else empty)
+	status.emit(empty if grid.cache.size() == 0 else "")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if current != generation: return

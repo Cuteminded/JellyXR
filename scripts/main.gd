@@ -38,7 +38,7 @@ func _ready() -> void:
 	_setup_ui()
 	playback.timeline_changed.connect(_update_timeline)
 	playback.starting.connect(_show_starting_item)
-	playback.status_changed.connect(func(message: String): status.text = message)
+	playback.status_changed.connect(shell.set_status)
 	playback.failed.connect(_error)
 	playback.prepared.connect(_on_prepared)
 	playback.session.stream_ready.connect(_play_stream)
@@ -70,8 +70,8 @@ func _setup_world() -> void:
 	display.setup(world, subtitle_overlay)
 	add_child(photos)
 	photos.display = display
-	photos.shown.connect(func(): status.text = ""; _show_playback())
-	photos.failed.connect(func(message: String): status.text = message; panel.show())
+	photos.shown.connect(func(): shell.set_status(""); _show_playback())
+	photos.failed.connect(func(message: String): shell.set_status(message); panel.show())
 	playback.video.material = display.material
 	world.menu_requested.connect(_toggle_menu)
 	world.settings_requested.connect(_toggle_settings)
@@ -123,7 +123,7 @@ func _show_photo(item: Dictionary) -> void:
 	var current := navigation.page_generation
 	var generation := await _finish_playback(StopReason.REPLACE)
 	if current != navigation.page_generation or generation != media_generation: return
-	status.text = "Loading photo..."
+	shell.set_status("Loading photo...")
 	keyboard.hide()
 	panel.hide()
 	await photos.open(item, api, playback.session)
@@ -141,17 +141,17 @@ func _start(item: Dictionary, from_start: bool = false) -> void:
 		_show_playback()
 		return
 	if not playback.video.available():
-		status.text = playback.video.unavailable_message()
+		shell.set_status(playback.video.unavailable_message())
 		return
 	var generation := await _finish_playback(StopReason.REPLACE)
 	if generation != media_generation: return
-	status.text = "Preparing playback..."
+	shell.set_status("Preparing playback...")
 	var selected := item
 	if not item.has("MoviePartItems") and (MovieParts.is_multipart(item) or (item.get("Type", "") in ["Movie", "Video"] and not requested_source.is_empty())):
 		var result := await api.movie_parts(item)
 		if generation != media_generation: return
 		if not result.ok:
-			status.text = "Could not load movie parts. " + str(result.get("error", "Try again."))
+			shell.set_status("Could not load movie parts. " + str(result.get("error", "Try again.")))
 			panel.show()
 			return
 		if result.data.Items.size() > 1:
@@ -180,7 +180,7 @@ func _video_size_changed(width: int, height: int) -> void:
 	display.resize()
 
 func _on_prepared(restarted: bool) -> void:
-	status.text = "Playing. Press A for controls or B for the library."
+	shell.set_status("")
 	if get_viewport().use_xr and not restarted and not panel.visible: player_overlay.hide()
 
 func _show_playback() -> void:
@@ -298,22 +298,22 @@ func _ended() -> void:
 
 func _autoplay_library(message: String) -> void:
 	navigation.show_library()
-	if not message.is_empty(): status.text = message
+	if not message.is_empty(): shell.set_status(message)
 
 func _error(message: String) -> void:
 	_finish_playback(StopReason.FAILURE)
-	status.text = message
+	shell.set_status(message)
 	if get_viewport().use_xr: panel.show()
 
 func _exit_app() -> void:
 	if not navigation.begin_shutdown(): return
-	status.text = "Closing..."
+	shell.set_status("Closing...")
 	await _stop(false)
 	get_tree().quit()
 
 func _sign_out() -> void:
 	if not navigation.begin_shutdown(): return
-	status.text = "Signing out..."
+	shell.set_status("Signing out...")
 	await _stop(false)
 	await auth.sign_out()
 	navigation.closing = false

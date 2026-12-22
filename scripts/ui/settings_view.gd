@@ -270,9 +270,7 @@ func _build_controller_rebinding(parent: VBoxContainer) -> void:
 	parent.add_child(controller_controls)
 
 func _save_controller_bindings() -> void:
-	var result := settings.save()
-	controller_controls.show_save_result(result)
-	status.emit("Settings saved." if result == OK else "Could not save settings. Check available storage and try again.")
+	controller_controls.show_save_result(_save())
 
 func _build_account(parent: VBoxContainer) -> void:
 	var card := _card(parent, "Jellyfin account")
@@ -562,8 +560,10 @@ func _rebuild_screen() -> void:
 	_build_screen(section)
 	_adapt_columns()
 
-func _save() -> void:
-	status.emit("Settings saved." if settings.save() == OK else "Could not save settings. Check available storage and try again.")
+func _save() -> Error:
+	var result := settings.save()
+	status.emit("" if result == OK else "Could not save settings. Check available storage and try again.")
+	return result
 
 func _adapt_columns() -> void:
 	var content_width := scroll.size.x - 40

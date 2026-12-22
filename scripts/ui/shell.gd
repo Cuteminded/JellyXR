@@ -93,6 +93,7 @@ func _ready() -> void:
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(page)
 	status = Widgets.label("", body, 18)
+	status.hide()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_color_override("font_color", Color("a4aec0"))
 	content_loading = CenterContainer.new()
@@ -118,6 +119,10 @@ func _add_logo_button(navigation: VBoxContainer) -> void:
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	downloads_button.add_child(logo)
 	logo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+func set_status(message: String) -> void:
+	status.text = message
+	status.visible = not message.is_empty()
 
 func set_content_loading(loading: bool) -> void:
 	loading_generation += 1

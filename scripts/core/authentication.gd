@@ -41,18 +41,18 @@ func show_login() -> void:
 	login.pressed.connect(func():
 		if not _configure(address.text): return
 		_set_login_enabled(false)
-		navigation.status.text = "Signing in..."
+		navigation.shell.set_status("Signing in...")
 		navigation.keyboard.hide()
 		var result := await api.login(username.text, password.text)
 		if not is_instance_valid(login): return
 		_set_login_enabled(true)
 		password.clear()
 		if result.ok: signed_in()
-		else: navigation.status.text = result.error)
+		else: navigation.shell.set_status(result.error))
 	Widgets.button("Quick Connect", func():
 		if _configure(address.text): _quick_connect(), row)
 	Widgets.label("HTTP sends credentials without encryption. Use HTTPS outside your home network.", navigation.page, 18)
-	navigation.status.text = "Sign in to start watching."
+	navigation.shell.set_status("")
 
 func restore_session(offline: OfflineView = null) -> void:
 	var data: Variant = session_store.load_session()
@@ -69,7 +69,7 @@ func restore_session(offline: OfflineView = null) -> void:
 	if offline:
 		offline.set_reconnecting(true)
 	else:
-		navigation.status.text = "Restoring your saved session..."
+		navigation.shell.set_status("Restoring your saved session...")
 		_set_login_enabled(false)
 	var check := await api.request("/Users/Me")
 	if generation != navigation.page_generation: return
@@ -91,14 +91,14 @@ func restore_session(offline: OfflineView = null) -> void:
 	if offline: show_login()
 	if response_status in [401, 403]:
 		_clear_saved_session()
-		navigation.status.text = "Your saved session has expired. Sign in again."
+		navigation.shell.set_status("Your saved session has expired. Sign in again.")
 	else:
-		navigation.status.text = "Could not restore your saved session. Check your connection or sign in again."
+		navigation.shell.set_status("Could not restore your saved session. Check your connection or sign in again.")
 
 func _show_offline() -> void:
 	navigation.clear_page()
 	navigation.shell.heading.text = "Offline mode"
-	navigation.status.text = ""
+	navigation.shell.set_status("")
 	var offline := OfflineView.new()
 	offline.retry_requested.connect(restore_session.bind(offline))
 	offline.sign_in_requested.connect(show_login)
@@ -117,7 +117,7 @@ func _clear_saved_session() -> void:
 
 func _configure(address: String) -> bool:
 	if not api.configure(address):
-		navigation.status.text = "Enter a server address beginning with https:// or http://."
+		navigation.shell.set_status("Enter a server address beginning with https:// or http://.")
 		return false
 	return true
 
@@ -140,7 +140,7 @@ func _quick_connect() -> void:
 	if generation != quick_generation: return
 	_set_login_enabled(true)
 	if not result.ok:
-		navigation.status.text = result.error
+		navigation.shell.set_status(result.error)
 		return
 	navigation.clear_page()
 	Widgets.label("Approve this code in Jellyfin", navigation.page, 36)
@@ -153,16 +153,16 @@ func _quick_connect() -> void:
 		var state := await api.request("/QuickConnect/Connect" + api.query({"secret": secret}))
 		if generation != quick_generation: return
 		if not state.ok:
-			navigation.status.text = state.error
+			navigation.shell.set_status(state.error)
 			return
 		if state.data.get("Authenticated", false):
 			var auth := await api.request("/Users/AuthenticateWithQuickConnect", HTTPClient.METHOD_POST, {"Secret": secret})
 			if generation != quick_generation: return
 			auth = api.accept_login(auth)
 			if auth.ok: signed_in()
-			else: navigation.status.text = auth.error
+			else: navigation.shell.set_status(auth.error)
 			return
-	navigation.status.text = "The code expired. Cancel and request a new code."
+	navigation.shell.set_status("The code expired. Cancel and request a new code.")
 
 func sign_out() -> void:
 	if not api.token.is_empty(): await api.request("/Sessions/Logout", HTTPClient.METHOD_POST)

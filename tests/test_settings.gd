@@ -144,6 +144,7 @@ func run_checks() -> void:
 	view.subtitles = subtitle_track
 	view.subtitle_timing_enabled = true
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	view.status.connect(shell.set_status)
 	shell.page.add_child(view)
 	await process_frame
 	for button in view.find_children("*", "Button", true, false):
@@ -152,6 +153,7 @@ func run_checks() -> void:
 	release_date.button_pressed = true
 	release_date.pressed.emit()
 	check(fixture.library_sort_by == "PremiereDate" and fixture.saves == 1, "Selecting a sort field updates and saves the preference.")
+	check(not shell.status.visible, "Saving a setting leaves the footer hidden.")
 	var descending: CheckBox = view.sort_order_choices.get_child(1)
 	descending.button_pressed = true
 	descending.pressed.emit()
@@ -360,8 +362,10 @@ func run_checks() -> void:
 	fixture.save_error = ERR_CANT_CREATE
 	controls.apply_button.pressed.emit()
 	check(controls.save_failed and not controls.apply_button.disabled, "A failed save keeps Apply available for retry")
+	check(shell.status.visible and shell.status.text.begins_with("Could not save settings."), "A failed save shows the error.")
 	fixture.save_error = OK
 	controls.apply_button.pressed.emit()
+	check(not shell.status.visible, "A successful retry clears the error without showing a confirmation.")
 	check(fixture.controller_bindings.action_for(binding_key) == "settings" and not controls.save_failed and controls.apply_button.disabled, "Retry saves the restored defaults")
 	info_saves = fixture.saves
 	if "--capture-controls" in OS.get_cmdline_user_args():

@@ -176,7 +176,7 @@ func check_large_grid(library: LibraryView, api: FixtureApi) -> void:
 	await check_fast_scroll(library)
 	bar.value = initial_height - bar.page
 	await settle()
-	check(messages.back() == "1000 titles loaded", "Status counts all pages, including offscreen titles.")
+	check(messages.all(func(message: String): return message.is_empty()), "Loading library pages leaves the footer empty.")
 	check(library.grid.cache.size() == 1000 and library.grid.cache.items.size() <= 200, "The grid keeps at most 200 full items after loading 1000 titles.")
 	check(bar.max_value > initial_height and find_card(library, "499") != null, "Appending a page extends the scrollbar without moving the visible titles.")
 	bar.value = bar.max_value - bar.page

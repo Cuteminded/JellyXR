@@ -189,11 +189,12 @@ func run_checks() -> void:
 	api.release_details.emit()
 	await settle()
 	check(not app.shell.content_loading.visible and app.shell.main_content.visible and app.page.get_child(0) is DetailsView, "Loaded details replace the spinner")
+	check(not app.shell.status.visible, "Loaded details have no footer message")
 	api.fail_details = true
 	app.navigation.details({"Id": "failed", "Type": "Movie"})
 	api.release_details.emit()
 	await settle()
-	check(not app.shell.content_loading.visible and app.shell.status.text == "Details unavailable.", "Failed details hide the spinner and show the error")
+	check(not app.shell.content_loading.visible and app.shell.status.visible and app.shell.status.text == "Details unavailable.", "Failed details hide the spinner and show the error")
 	api.fail_details = false
 	app.navigation.details({"Id": "cancelled", "Type": "Movie"})
 	await settle()
@@ -217,11 +218,15 @@ func run_checks() -> void:
 	check(browsing_scroll > 0, "The return fixture starts partway down a library")
 	for attempt in range(2):
 		app.navigation.show_settings()
+		check(not app.shell.status.visible and app.shell.status.text.is_empty(), "Settings open without a footer message or reserved space")
 		check(app.shell.home.text == "Back to library", "Settings distinguish the return button from the Library tab")
 		check(app.shell.settings_navigation.visible and not app.shell.libraries.visible, "Settings categories replace the library list")
 		check(app.shell.home.visible and not app.shell.settings_button.visible and not app.shell.exit_button.visible, "Library is the only regular navigation action shown in settings")
 		check(app.shell.settings_navigation.get_child_count() == 1, "Reopening settings does not duplicate category buttons")
 		var view := app.page.get_child(0) as SettingsView
+		if attempt == 0:
+			view.status.emit("Could not save settings.")
+			check(app.shell.status.visible and app.shell.status.text == "Could not save settings.", "Settings can still display save errors")
 		var first_category := view.navigation.get_child(0) as Button
 		check(first_category.text == "Account", "Account is the first settings category")
 		first_category.pressed.emit()
@@ -235,6 +240,7 @@ func run_checks() -> void:
 		check(app.shell.selected_id == "movies" and app.shell.heading.text == "Movies", "Returning restores the selected library and heading")
 		check(browsing.search == "Selected movie" and browsing.field.text == browsing.search and browsing.scroll.scroll_vertical == browsing_scroll, "Returning preserves the search and scroll position")
 		check(app.shell.home.text == "Home", "Normal browsing restores the Home button")
+		check(app.shell.status.visible and app.shell.status.text == "No matching titles.", "Returning to an empty search restores its message")
 		check(app.shell.buttons["movies"] == library_button, "Returning Home preserves the loaded library buttons")
 		check(app.shell.settings_navigation.get_child_count() == 0 and app.shell.settings_button.visible and app.shell.exit_button.visible, "Leaving settings clears categories and restores normal navigation")
 		check(app.shell.exit_button.text == "Exit", "Normal navigation offers Exit")
@@ -492,6 +498,7 @@ func run_checks() -> void:
 	app.navigation.choose_media_version(versions)
 	await settle()
 	check(app.panel.visible and session.opens == opens_before_versions + 1, "Choose version opens the picker without starting playback")
+	check(not app.shell.status.visible, "The version picker has no duplicate prompt")
 	var version_scroll: ScrollContainer = app.page.get_child(3)
 	var choices: VBoxContainer = version_scroll.get_child(0)
 	check(choices.get_child_count() == 2 and choices.get_child(1).text == "4K director's cut", "The picker shows the server's version names")
