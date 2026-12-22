@@ -181,7 +181,7 @@ func _build_library(parent: VBoxContainer) -> void:
 	parent.visibility_changed.connect(func():
 		if not parent.is_visible_in_tree(): library_popup.dismiss())
 	set_library_results(library_results)
-	_hint("Choose how to sort your libraries. Home shows the newest additions first.", parent)
+	_hint("Home shows the newest additions first.", parent)
 	var order_card := _card(parent, "Sort order")
 	sort_order_choices = HBoxContainer.new()
 	sort_order_choices.add_theme_constant_override("separation", 12)
@@ -190,7 +190,7 @@ func _build_library(parent: VBoxContainer) -> void:
 	for value in ["Ascending", "Descending"]:
 		_choice(value, value == settings.library_sort_order, order_group, sort_order_choices,
 			func(): settings.library_sort_order = value; _save())
-	_hint("Ascending sorts A to Z, lowest to highest, or oldest to newest. Descending reverses the order. This setting does not affect Random.", order_card)
+	_hint("Random ignores sort order.", order_card)
 	var sort_card := _card(parent, "Sort by")
 	sort_choices = GridContainer.new()
 	sort_choices.add_theme_constant_override("h_separation", 8)
@@ -551,7 +551,7 @@ func _build_follow_switch(parent: VBoxContainer) -> void:
 		settings.follow_screen = enabled
 		screen_follow_changed.emit()
 		_save())
-	_hint("The screen follows you as you move or turn. Applies to both Void and Passthrough. Does not affect 180° or 360° video.", parent)
+	_hint("This works in Void and Passthrough, except for 180° and 360° video.", parent)
 
 func _reset_screen() -> void:
 	settings.reset_screen()
