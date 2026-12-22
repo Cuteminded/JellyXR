@@ -135,10 +135,6 @@ func _build_statistics(parent: Node) -> void:
 	quick_access = PlayerQuickAccess.new()
 	parent.add_child(quick_access)
 	volume_control = quick_access.volume_control
-	volume_control.mute_button.mouse_entered.connect(_show_tooltip.bind(volume_control.mute_button))
-	volume_control.mute_button.mouse_exited.connect(_hide_tooltip.bind(volume_control.mute_button))
-	volume_control.mute_button.focus_entered.connect(_show_tooltip.bind(volume_control.mute_button))
-	volume_control.mute_button.focus_exited.connect(_hide_tooltip.bind(volume_control.mute_button))
 	quick_access.closed.connect(close_menu)
 	statistics_panel = quick_access.statistics_panel
 	statistics_values = quick_access.statistics_values

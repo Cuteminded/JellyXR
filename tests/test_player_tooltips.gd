@@ -67,6 +67,18 @@ func run_checks() -> void:
 	check(overlay.bar.get_global_rect().position.y - bar_position.y == 840 - compact_height, "Opening a submenu preserves the bar's position within the expanded viewport")
 	check(overlay.quick_access.get_global_rect().end.y < tracks.get_global_rect().position.y, "The submenu stays above the player buttons")
 	pointer.cancel()
+	overlay.show_menu("audio")
+	await process_frame
+	await process_frame
+	var mute := overlay.volume_control.mute_button
+	pointer.aim(mute.get_global_rect().get_center(), true)
+	await process_frame
+	check(not overlay.tooltip.visible and mute.tooltip_text.is_empty(), "Hovering Mute shows no tooltip")
+	pointer.cancel()
+	overlay.volume_control.update_volume(1.0, true)
+	mute.grab_focus()
+	await process_frame
+	check(not overlay.tooltip.visible and mute.tooltip_text.is_empty(), "Focusing Unmute shows no tooltip")
 	button.grab_focus()
 	await process_frame
 	check(overlay.tooltip.text == "Play", "Keyboard focus also exposes the button's label")
