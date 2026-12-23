@@ -10,9 +10,10 @@ Build the native video plugin for your platform before importing the project. Cl
 
 - JDK 17.
 - Android SDK platforms 35 and 36, with build tools 36.1.0.
-- Gradle 8.10.2.
 
 Set the Android SDK and Java SDK paths in Godot's editor settings, accept the Android SDK licences, and select **Project > Install Android Build Template**.
+
+Both build scripts configure Godot's wrapper to use Gradle 9.9.4 for the video plugin and APK exports. The wrapper downloads Gradle on first use.
 
 On Linux, install `curl`, `unzip`, and `sha256sum`, then run:
 
@@ -23,17 +24,17 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_PATH='/path/to/shared/android.keystore'
 export GODOT_ANDROID_KEYSTORE_RELEASE_USER='Cuteminded'
 read -rsp 'Release keystore password: ' GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD; echo
 export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
-GODOT='/path/to/godot' GRADLE='/path/to/gradle' bash tools/build-android.sh
+GODOT='/path/to/godot' bash tools/build-android.sh
 ```
 
-Omit `GODOT` and `GRADLE` if both tools are on your `PATH`. The script also accepts `ANDROID_SDK_ROOT` when `ANDROID_HOME` is unset.
+Omit `GODOT` if Godot is on your `PATH`. The script also accepts `ANDROID_SDK_ROOT` when `ANDROID_HOME` is unset.
 
 On Windows, use PowerShell:
 
 The PowerShell script exports debug APKs signed with the `Cuteminded` key. Place the release keystore at `.signing/jellyxr-release.keystore` and its password at `.signing/release-password.txt`, or pass `-SigningKeystore` and `-SigningPasswordFile` to use other paths. These files are ignored by Git. Use the same key as GitHub Actions to keep local and release APK updates compatible.
 
 ```powershell
-./tools/build-android.ps1 -Godot 'C:/tools/godot.exe' -Gradle 'C:/tools/gradle/bin/gradle.bat' -AndroidSdk 'C:/tools/android-sdk' -JavaHome 'C:/tools/jdk-17'
+./tools/build-android.ps1 -Godot 'C:/tools/godot.exe' -AndroidSdk 'C:/tools/android-sdk' -JavaHome 'C:/tools/jdk-17'
 ```
 
 The scripts build the Android plugin and export `dist/JellyXR-android.apk`. They download and verify Godot OpenXR Vendors for Quest passthrough support.

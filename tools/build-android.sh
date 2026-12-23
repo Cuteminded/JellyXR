@@ -3,7 +3,7 @@ set -euo pipefail
 
 project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 godot="${GODOT:-godot}"
-gradle="${GRADLE:-gradle}"
+gradle="${GRADLE:-$project_root/android/build/gradlew}"
 
 fail() {
     printf '%s\n' "$*" >&2
@@ -25,6 +25,9 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_USER="${GODOT_ANDROID_KEYSTORE_RELEASE_USE
     fail 'Set GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD to the release keystore password.'
 export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
 
+[[ -f "$project_root/android/build/gradlew" ]] ||
+    fail 'Install the Android build template in Godot before building.'
+chmod +x "$project_root/android/build/gradlew"
 for tool in "$godot" "$gradle" curl unzip sha256sum; do
     command -v "$tool" >/dev/null || fail "Missing build dependency: $tool"
 done
@@ -34,8 +37,7 @@ gradle="$(command -v "$gradle")"
 [[ "$gradle" = /* ]] || gradle="$PWD/$gradle"
 
 cd "$project_root"
-[[ -f android/build/gradlew ]] ||
-    fail 'Install the Android build template in Godot before building.'
+cp android/gradle-wrapper.properties android/build/gradle/wrapper/
 bash tools/setup-openxr.sh
 "$gradle" -p native :android:stagePlugin
 "$godot" --headless --xr-mode off --path . --editor --import --quit

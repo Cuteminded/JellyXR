@@ -40,8 +40,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '8.10.2'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -71,7 +69,6 @@ jobs:
           mkdir -p android/build
           unzip -q "$template_dir/android_source.zip" -d android/build
           printf '%s\n' "${GODOT_VERSION}.stable" > android/.build_version
-          chmod +x android/build/gradlew
 
       - name: Prefer Google's Maven Central mirror
         run: |

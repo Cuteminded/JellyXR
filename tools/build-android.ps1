@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string]$Godot,
-    [Parameter(Mandatory)][string]$Gradle,
+    [string]$Gradle = './android/build/gradlew.bat',
     [Parameter(Mandatory)][string]$AndroidSdk,
     [Parameter(Mandatory)][string]$JavaHome,
     [string]$SigningKeystore = "$PSScriptRoot/../.signing/jellyxr-release.keystore",
@@ -27,6 +27,14 @@ $env:GODOT_ANDROID_KEYSTORE_DEBUG_USER = 'Cuteminded'
 Push-Location $projectRoot
 try {
     $env:GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD = $signingPassword
+    Copy-Item android/gradle-wrapper.properties android/build/gradle/wrapper/
+
+    # Gradle 9 rejects Godot 4.7.2's file:C:/... export paths.
+    $template = (Resolve-Path 'android/build/build.gradle').Path
+    $source = [IO.File]::ReadAllText($template)
+    $patched = $source.Replace('into exportPath', 'into(exportPath.replaceFirst(/^file:(?=[A-Za-z]:)/, ""))')
+    if ($patched -ne $source) { [IO.File]::WriteAllText($template, $patched) }
+
     & "$PSScriptRoot/setup-openxr.ps1"
     & $Gradle -p native :android:stagePlugin
     if ($LASTEXITCODE -ne 0) { throw 'Android video plugin compilation failed.' }
