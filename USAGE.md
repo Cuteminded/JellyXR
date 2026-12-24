@@ -192,7 +192,7 @@ Under **Transcoded resolution**, choose **720p**, **1080p**, **2K**, or **4K**. 
 
 Under **Maximum transcoding frame rate**, choose **24**, **25**, **30**, **50**, or **60 fps**. The default is **30 fps**. The same limit applies when either playback mode transcodes the video.
 
-Picture quality also depends on the video itself and your headset. For help getting started on a PC, see the [Windows launch instructions](INSTALLATION.md#try-it-on-windows-with-steamvr).
+Picture quality also depends on the video itself and your headset. For help getting started on a PC, see the [Windows launch instructions](INSTALLATION.md#windows-with-steamvr).
 
 ## Change the order of your library
 

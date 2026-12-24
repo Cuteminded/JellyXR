@@ -1,6 +1,6 @@
 # Install and start jellyXR
 
-Download the package for your platform from **Assets** on the [latest release page](https://github.com/Cuteminded/jellyframe/releases/latest).
+Download the package for your platform from **Assets** on the [latest release page](https://github.com/Cuteminded/JellyXR/releases/latest).
 
 You need a Jellyfin server and an account to use the app. To build jellyXR yourself, follow the [build instructions](DEVELOPMENT.md).
 
