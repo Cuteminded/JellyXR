@@ -29,7 +29,11 @@ func capture() -> void:
 	keyboard.hide()
 	var server := page()
 	server.show_server("")
+	server.discovery.set_active(false)
 	await snapshot("login")
+	server.set_discovered_servers([{"Name": "Home cinema", "Address": "http://192.168.1.20:8096"}, {"Name": "Living room", "Address": "https://media.home/jellyfin"}])
+	await snapshot("login-discovery")
+	server.set_discovered_servers([])
 	server.address.grab_focus()
 	await process_frame
 	keyboard.shifts[0].button_pressed = true

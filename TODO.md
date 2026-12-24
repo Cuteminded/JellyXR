@@ -13,7 +13,7 @@ Implementation does not mean a feature has been tested on every headset.
 
 - [ ] Save multiple servers and switch between them.
 - [ ] Switch between saved user accounts without signing out.
-- [ ] Discover Jellyfin servers on the local network.
+- [x] Discover Jellyfin servers on the local network.
 - [ ] Manage account settings and audio/subtitle language preferences.
 - [x] Connect to a custom Jellyfin server address.
 - [x] Sign in with a username and password.

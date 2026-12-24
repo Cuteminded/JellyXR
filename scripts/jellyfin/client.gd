@@ -27,16 +27,19 @@ func headset_name() -> String:
 	return "OpenXR" if name.is_empty() else name
 
 func configure(address: String) -> bool:
-	var clean := address.strip_edges().trim_suffix("/")
-	if not (clean.begins_with("https://") or clean.begins_with("http://")):
-		return false
-	if "@" in clean or "?" in clean or "#" in clean or clean.contains("\n"):
-		return false
-	var authority := clean.split("://", true, 1)[1].split("/", true, 1)[0]
-	if authority.is_empty() or " " in clean or "\r" in clean or "\t" in clean:
-		return false
+	var clean := normalize_server_address(address)
+	if clean.is_empty(): return false
 	server = clean
 	return true
+
+static func normalize_server_address(address: String) -> String:
+	var clean := address.strip_edges().trim_suffix("/")
+	if not (clean.begins_with("https://") or clean.begins_with("http://")):
+		return ""
+	if "@" in clean or "?" in clean or "#" in clean or " " in clean or clean != clean.strip_escapes():
+		return ""
+	var authority := clean.split("://", true, 1)[1].split("/", true, 1)[0]
+	return "" if authority.is_empty() or authority.begins_with(":") else clean
 
 func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, body: Dictionary = {}) -> Dictionary:
 	var http := HTTPRequest.new()

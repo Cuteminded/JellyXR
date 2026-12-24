@@ -1,6 +1,6 @@
 # Using jellyXR
 
-1. Enter your Jellyfin server address, such as `https://jellyfin.example.com`, and select **Connect**.
+1. Select your Jellyfin server under **Local servers**. If it doesn't appear, enter its address, such as `https://jellyfin.example.com`, and select **Connect**.
 2. Select your profile and enter your password if asked. If your profile is hidden, enter your username and password and select **Sign in**.
 
 You can also select **Quick Connect** and approve the displayed code in Jellyfin on your phone or computer. To return to the address field, select **Change server**.

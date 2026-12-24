@@ -7,6 +7,7 @@ signal quick_connect_requested
 signal cancelled
 
 const PublicUsers = preload("res://scripts/ui/login/public_users.gd")
+const ServerDiscovery = preload("res://scripts/jellyfin/server_discovery.gd")
 const SECONDARY := Color("b0bbce")
 const ACCENT := Color("6de3cf")
 const FORM_WIDTH := 680
@@ -18,6 +19,7 @@ var body := VBoxContainer.new()
 var message: Label
 var address: LineEdit
 var discovered: VBoxContainer
+var discovery: ServerDiscovery
 var header: BoxContainer
 var columns: BoxContainer
 var profiles: PublicUsers
@@ -46,7 +48,8 @@ func _ready() -> void:
 	_fit()
 
 func _fit() -> void:
-	var fit := clampf(size.y / 620.0, 0.75, 1.0)
+	var target_height := 680.0 if discovered and discovered.visible else 620.0
+	var fit := clampf(size.y / target_height, 0.72, 1.0)
 	scroll.scale = Vector2.ONE * fit
 	scroll.size = size / fit
 	var wide := profiles != null and profiles.visible
@@ -99,6 +102,7 @@ func show_server(saved_address: String) -> void:
 	var form := _form(body)
 	Widgets.label("Connect to Jellyfin", form, 34)
 	discovered = VBoxContainer.new()
+	discovered.add_theme_constant_override("separation", 8)
 	discovered.hide()
 	form.add_child(discovered)
 	var entry := VBoxContainer.new()
@@ -110,20 +114,42 @@ func show_server(saved_address: String) -> void:
 	address.text_submitted.connect(server_selected.emit)
 	Widgets.accent(Widgets.button("Connect", func(): server_selected.emit(address.text), form))
 	message = _note("", body)
+	discovery = ServerDiscovery.new()
+	discovery.servers_changed.connect(set_discovered_servers)
+	add_child(discovery)
 
 func set_discovered_servers(servers: Array) -> void:
 	for child in discovered.get_children():
 		discovered.remove_child(child)
 		child.queue_free()
-	for server in servers:
-		if not server is Dictionary or not server.get("Address") is String or server.Address.is_empty(): continue
-		var url: String = server.Address
-		var title: String = server.Name if server.get("Name") is String and not server.Name.is_empty() else url
-		var button := Widgets.button(title, _select_server.bind(url), discovered)
-		button.clip_text = true
-		button.tooltip_text = url
-		button.disabled = busy
-	discovered.visible = discovered.get_child_count() > 0
+	discovered.visible = not servers.is_empty()
+	_fit()
+	if servers.is_empty(): return
+	Widgets.label("Local servers", discovered, 20)
+	for server in servers: _add_server(server.Name, server.Address)
+
+func _add_server(title: String, url: String) -> void:
+	var button := Widgets.button("", _select_server.bind(url), discovered)
+	button.accessibility_name = title if not title.is_empty() else url
+	button.tooltip_text = url
+	button.disabled = busy
+	var row := HBoxContainer.new()
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 16)
+	button.add_child(row)
+	row.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 16)
+	if not title.is_empty():
+		var server_name := Widgets.label(title, row, 21)
+		server_name.size_flags_horizontal = SIZE_EXPAND_FILL
+		server_name.clip_text = true
+		server_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var location := Widgets.label(url, row, 18)
+	location.size_flags_horizontal = SIZE_EXPAND_FILL
+	location.size_flags_stretch_ratio = 1.5
+	location.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if not title.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
+	location.clip_text = true
+	location.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	location.add_theme_color_override("font_color", SECONDARY)
 
 func _select_server(url: String) -> void:
 	address.text = url
@@ -219,6 +245,7 @@ func set_message(text: String, error := false) -> void:
 
 func set_busy(text: String) -> void:
 	busy = not text.is_empty()
+	if discovery: discovery.set_active(not busy)
 	if busy:
 		keyboard.hide()
 		if keyboard.editor.secret: keyboard.editor.clear()
