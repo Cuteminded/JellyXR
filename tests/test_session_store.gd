@@ -3,10 +3,13 @@ extends SceneTree
 const OfflineView = preload("res://scripts/ui/offline_view.gd")
 
 class FixtureSettings extends JellyXRSettings:
+	func load_settings(_path: String = PATH) -> void: pass
 	func save(_path: String = PATH) -> Error: return OK
 
 class FixtureApi extends JellyfinClient:
+	signal release_validation
 	signal release_authentication
+	var hold_validation := false
 	var response := {"ok": true, "data": {"Id": "test-user", "Name": "Saved Viewer"}}
 	var server_info := {"ok": true, "data": {"ServerName": "Cinema", "Id": "server-1", "Version": "10.11.0"}}
 	var users := {"ok": true, "data": []}
@@ -14,6 +17,7 @@ class FixtureApi extends JellyfinClient:
 	var requests: Array[String] = []
 	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, body: Dictionary = {}) -> Dictionary:
 		requests.append(path)
+		if path == "/Users/Me" and hold_validation: await release_validation
 		if path == "/Users/AuthenticateByName": credentials = body
 		await get_tree().process_frame
 		if path == "/System/Info/Public": return server_info
@@ -76,6 +80,7 @@ func run_checks() -> void:
 	config.save(store.path)
 	check(store.load_session().is_empty(), "Malformed session values are rejected.")
 	store.save_session(data)
+	await check_saved_startup(restored, data.server)
 	var app := FixtureApp.new()
 	app.settings = FixtureSettings.new()
 	app.settings.server = data.server
@@ -94,11 +99,16 @@ func run_checks() -> void:
 	check(app.library_shown and api.token == data.token and api.requests == ["/Users/Me"], "Startup validates and restores the saved login.")
 	check(api.user_name == "Saved Viewer", "Session restore reads the Jellyfin username.")
 	await check_offline(app, api, data)
-	app.settings.server = "https://other.example.com"
-	store.save_session(data)
+	app.navigation.clear_page()
 	api.requests.clear()
 	await app.auth.restore_session()
+	check(api.requests.is_empty() and app.button("Connect") != null and not app.shell.content_loading.visible, "Missing credentials lead straight to server selection.")
+	app.navigation.clear_page()
+	app.settings.server = "https://other.example.com"
+	store.save_session(data)
+	await app.auth.restore_session()
 	check(api.requests.is_empty() and api.token.is_empty(), "Tokens are not restored for a different server.")
+	check(app.button("Connect") != null and not app.shell.content_loading.visible, "A mismatched session opens server selection immediately.")
 	app.settings.server = data.server
 	api.server = data.server
 	api.accept_login({"ok": true, "data": {"AccessToken": data.token, "User": {"Id": data.user_id, "Name": "New Viewer"}}})
@@ -118,6 +128,28 @@ func run_checks() -> void:
 	await process_frame
 	print("Session failures: ", failures)
 	quit(1 if failures else 0)
+
+func check_saved_startup(store: SessionStore, server: String) -> void:
+	var app: Node = load("res://scenes/main.tscn").instantiate()
+	app.settings = FixtureSettings.new()
+	app.settings.server = server
+	app.auth.session_store = store
+	app.api.free()
+	var api := FixtureApi.new()
+	api.hold_validation = true
+	app.api = api
+	root.add_child(app)
+	check(app.auth.login == null and app.page.get_child_count() == 0, "Startup creates neither the login page nor its discovery timer.")
+	await create_timer(0.25).timeout
+	check(app.shell.content_loading.is_visible_in_tree() and not app.shell.main_content.visible and not app.shell.rail.visible, "Only the loading spinner appears during session validation.")
+	check(api.requests == ["/Users/Me"] and app.auth.login == null, "Waiting for Jellyfin keeps login and discovery inactive.")
+	api.release_validation.emit()
+	await process_frame
+	check(app.shell.signed_in and app.page.get_child(0) is LibraryView, "A valid session opens the library directly.")
+	await process_frame
+	await process_frame
+	app.queue_free()
+	await process_frame
 
 func check_server_selection(app: FixtureApp, api: FixtureApi) -> void:
 	app.library_shown = false
@@ -242,7 +274,6 @@ func check_password_login(app: FixtureApp, api: FixtureApi) -> void:
 
 func check_offline(app: FixtureApp, api: FixtureApi, data: Dictionary) -> void:
 	app.library_shown = false
-	app.auth.show_login()
 	api.response = {"ok": false, "error": "Offline", "server_unavailable": true}
 	await app.auth.restore_session()
 	var offline := app.page.get_child(0) as OfflineView

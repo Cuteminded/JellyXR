@@ -77,22 +77,31 @@ func _login_error(message: String) -> void:
 	login.set_busy("")
 	login.set_message(message, true)
 
-func restore_session(offline: OfflineView = null) -> void:
-	var data: Variant = session_store.load_session()
+func _load_saved_session() -> bool:
+	var data: Variant
 	if android_bridge != null:
 		var saved: String = android_bridge.load_session()
 		data = JSON.parse_string(saved) if not saved.is_empty() else null
-	if not data is Dictionary or data.get("server", "") != settings.server: return
+	else:
+		data = session_store.load_session()
+	if not data is Dictionary or data.get("server", "") != settings.server: return false
 	for key in ["token", "user_id"]:
-		if not data.get(key) is String or data[key].is_empty(): return
-	if not api.configure(settings.server): return
+		if not data.get(key) is String or data[key].is_empty(): return false
+	if not api.configure(settings.server): return false
 	api.token = data.token
 	api.user_id = data.user_id
-	var generation := navigation.page_generation
+	return true
+
+func restore_session(offline: OfflineView = null) -> void:
+	if not _load_saved_session():
+		show_login()
+		return
 	if offline:
 		offline.set_reconnecting(true)
-	elif is_instance_valid(login):
-		login.set_busy("Restoring your saved session...")
+	else:
+		if navigation.page.get_child_count() > 0: navigation.clear_page()
+		navigation.shell.set_content_loading(true)
+	var generation := navigation.page_generation
 	var check := await api.request("/Users/Me")
 	if generation != navigation.page_generation: return
 	api.user_name = ""
@@ -109,12 +118,12 @@ func restore_session(offline: OfflineView = null) -> void:
 		if offline: offline.set_reconnecting(false)
 		else: _show_offline()
 		return
-	if offline or not is_instance_valid(login): show_login()
+	show_login()
 	if response_status in [401, 403]:
 		_clear_saved_session()
-		_login_error("Your saved session has expired. Sign in again.")
+		login.set_message("Your saved session has expired. Sign in again.", true)
 	else:
-		_login_error("Could not restore your saved session. Check your connection or sign in again.")
+		login.set_message("Could not restore your saved session. Check your connection or sign in again.", true)
 
 func _show_offline() -> void:
 	navigation.clear_page()

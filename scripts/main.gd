@@ -45,7 +45,6 @@ func _ready() -> void:
 	playback.video.ended.connect(_ended)
 	playback.video.size_changed.connect(_video_size_changed)
 	auth.authenticated.connect(navigation.show_library)
-	auth.show_login()
 	playback.video.scan_decoders.call_deferred()
 	await auth.restore_session()
 
