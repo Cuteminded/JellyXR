@@ -41,9 +41,10 @@ Other stores may be considered in the future depending on demand and feasibility
 | [SteamVR](https://store.steampowered.com/steamvr) | Working | Windows X64 ||
 
 #### Hardware through SteamVR
-| Device | Status | Build | Credits |
+| Device | Status | Build |  |
 |---|---|---|---|
 | [PSVR 2](https://www.playstation.com/ps-vr2) | Working | Windows X64 | Tested by [@jpablomsan](https://github.com/jpablomsan) |
+| [Windows Mixed Reality](https://en.wikipedia.org/wiki/Windows_Mixed_Reality) | Working | Windows X64 | Tested with [Oasis driver](https://store.steampowered.com/app/3824490) |
 
 ### Upcoming devices
 | Device | Status | Notes |
