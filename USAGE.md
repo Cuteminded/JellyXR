@@ -1,10 +1,9 @@
 # Using jellyXR
 
-1. Enter the address you normally use to open Jellyfin, such as `https://jellyfin.example.com`. If someone else runs the server, ask them for the address.
-2. Enter your Jellyfin username and password.
-3. Select **Sign in**.
+1. Enter your Jellyfin server address, such as `https://jellyfin.example.com`, and select **Connect**.
+2. Select your profile and enter your password if asked. If your profile is hidden, enter your username and password and select **Sign in**.
 
-To use **Quick Connect**, select it and note the code jellyXR displays. Open Jellyfin on your phone or computer, sign in, and approve that code using Quick Connect.
+You can also select **Quick Connect** and approve the displayed code in Jellyfin on your phone or computer. To return to the address field, select **Change server**.
 
 jellyXR remembers your sign-in without saving your password. Select **Sign out** before switching accounts or servers. You can use one server and account at a time.
 

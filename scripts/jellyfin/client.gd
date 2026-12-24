@@ -65,21 +65,39 @@ func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, bo
 	var data: Variant = parser.data
 	return {"ok": true, "data": data if data != null else {}}
 
+func public_server_info() -> Dictionary:
+	var result := await request("/System/Info/Public")
+	if not result.ok: return result
+	var info: Variant = result.data
+	if info is Dictionary and info.get("ServerName") is String and not info.ServerName.strip_edges().is_empty():
+		var product: Variant = info.get("ProductName", "Jellyfin")
+		if product is String and product.containsn("Jellyfin"): return result
+	return {"ok": false, "error": "No Jellyfin server found. Check the server address."}
+
+func public_users() -> Dictionary:
+	var result := await request("/Users/Public")
+	if not result.ok: return result
+	if not result.data is Array:
+		return {"ok": false, "error": "The server returned an invalid list of public users."}
+	result.data = result.data.filter(func(user: Variant):
+		return user is Dictionary and user.get("Name") is String and not user.Name.strip_edges().is_empty())
+	return result
+
 func login(username: String, password: String) -> Dictionary:
 	var result := await request("/Users/AuthenticateByName", HTTPClient.METHOD_POST, {"Username": username, "Pw": password})
 	return accept_login(result)
 
 func accept_login(result: Dictionary) -> Dictionary:
-	if result.ok:
-		var data: Dictionary = result.data
-		token = data.get("AccessToken", "")
-		var user: Dictionary = data.get("User", {})
-		user_id = user.get("Id", "")
-		user_name = ""
-		if token.is_empty() or user_id.is_empty():
-			return {"ok": false, "error": "The server returned an incomplete sign-in response."}
-		var name: Variant = user.get("Name")
-		if name is String: user_name = name
+	if not result.ok: return result
+	var data: Variant = result.data
+	var access_token: Variant = data.get("AccessToken") if data is Dictionary else null
+	var user: Variant = data.get("User") if data is Dictionary else null
+	var id: Variant = user.get("Id") if user is Dictionary else null
+	if not access_token is String or access_token.is_empty() or not id is String or id.is_empty():
+		return {"ok": false, "error": "The server returned an incomplete sign-in response."}
+	token = access_token
+	user_id = id
+	user_name = user.Name if user.get("Name") is String else ""
 	return result
 
 func query(values: Dictionary) -> String:
@@ -318,8 +336,14 @@ func image_url(item: Dictionary, backdrop: bool = false) -> String:
 	return server + "/Items/%s/Images/%s" % [str(item.Id).uri_encode(), kind] + query({"maxWidth": 1280 if backdrop else 360, "quality": 85, "tag": tag})
 
 func profile_image_url() -> String:
-	if server.is_empty() or user_id.is_empty() or token.is_empty(): return ""
-	return server + "/Users/%s/Images/Primary" % user_id.uri_encode() + query({"maxWidth": 192, "maxHeight": 192, "format": "png"})
+	if token.is_empty(): return ""
+	return user_image_url(user_id)
+
+func user_image_url(id: String, tag: String = "") -> String:
+	if server.is_empty() or id.is_empty(): return ""
+	var values := {"maxWidth": 192, "maxHeight": 192, "format": "png"}
+	if not tag.is_empty(): values["tag"] = tag
+	return server + "/Users/%s/Images/Primary" % id.uri_encode() + query(values)
 
 func set_favourite(id: String, favourite: bool) -> Dictionary:
 	var path := "/UserFavoriteItems/" + id.uri_encode() + query({"userId": user_id})

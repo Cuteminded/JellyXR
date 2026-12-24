@@ -49,6 +49,7 @@ func run_checks() -> void:
 	root.add_child(api)
 	api.configure("http://127.0.0.1:18963/jellyfin")
 	api.device_id = "test-device"
+	await check_public_login(api)
 	payload = JSON.stringify({"AccessToken": "fixture-token", "User": {"Id": "fixture-user"}})
 	var result := await api.login("a\"b", "test-only-password")
 	check(result.ok and api.user_id == "fixture-user", "Login consumes the user and token")
@@ -148,6 +149,50 @@ func run_checks() -> void:
 	server.stop()
 	print("HTTP integration checks: %s" % ("PASS" if failures == 0 else "%d FAILED" % failures))
 	quit(1 if failures else 0)
+
+func check_public_login(api: JellyfinClient) -> void:
+	payload = '{"ServerName":"Home cinema","ProductName":"Jellyfin Server"}'
+	var result := await api.public_server_info()
+	check(result.ok and result.data.ServerName == "Home cinema", "Server verification returns the public Jellyfin name")
+	check(last_request.begins_with("GET /jellyfin/System/Info/Public ") and "Token=" not in last_request, "Server verification uses the public endpoint under the base path")
+	for invalid in ['{}', '[]', '{"ServerName":null}', '{"ServerName":"NAS","ProductName":"Other"}']:
+		payload = invalid
+		result = await api.public_server_info()
+		check(not result.ok and not result.error.is_empty(), "Invalid server information keeps credentials off the wrong route")
+	payload = '{"AccessToken":"incomplete"}'
+	result = await api.login("viewer", "")
+	check(not result.ok and api.token.is_empty() and api.user_id.is_empty(), "An incomplete sign-in cannot leak a token into public requests")
+	payload = '[null,{},{"Name":27},{"Name":"  "},{"Name":"Guest"},{"Name":"Viewer","Id":"user id","PrimaryImageTag":"image & tag"}]'
+	result = await api.public_users()
+	check(last_request.begins_with("GET /jellyfin/Users/Public ") and "Token=" not in last_request, "The sign-in grid only requests public users")
+	check(result.ok and result.data.size() == 2 and result.data[0].Name == "Guest", "Only named accounts are listed, including accounts without images")
+	if result.ok and result.data.size() == 2: await check_public_avatar(api, result.data)
+	payload = '[]'
+	result = await api.public_users()
+	check(result.ok and result.data.is_empty(), "A server can hide all accounts")
+	payload = '{}'
+	result = await api.public_users()
+	check(not result.ok, "Invalid public user data is distinct from an empty list")
+	code = 503
+	result = await api.public_users()
+	check(not result.ok and result.status == 503, "Public user failures preserve the HTTP status")
+	code = 200
+
+func check_public_avatar(api: JellyfinClient, users: Array) -> void:
+	var artwork := ArtworkLoader.new()
+	artwork.api = api
+	root.add_child(artwork)
+	var avatar := TextureRect.new()
+	artwork.fetch_public_user(avatar, users[0])
+	check(artwork.active == 0 and avatar.texture == null, "Accounts without images make no artwork request")
+	image_payload = Image.create_empty(8, 8, false, Image.FORMAT_RGBA8).save_png_to_buffer()
+	artwork.fetch_public_user(avatar, users[1])
+	await wait_for_artwork(artwork)
+	check(last_request.begins_with("GET /jellyfin/Users/user%20id/Images/Primary?") and "tag=image%20%26%20tag" in last_request, "Public avatars escape the user ID and cache tag")
+	check(avatar.texture != null and "Token=" not in last_request, "Public avatars load before sign-in")
+	image_payload.clear()
+	avatar.free()
+	artwork.queue_free()
 
 func wait_for_artwork(artwork: ArtworkLoader) -> void:
 	var deadline := Time.get_ticks_msec() + 2000

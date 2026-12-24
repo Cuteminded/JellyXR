@@ -32,6 +32,11 @@ func fetch_profile(target: TextureRect) -> void:
 	var url := api.profile_image_url()
 	if not url.is_empty(): _fetch_url(target, url)
 
+func fetch_public_user(target: TextureRect, user: Dictionary) -> void:
+	if not user.get("Id") is String or not user.get("PrimaryImageTag") is String or user.PrimaryImageTag.is_empty(): return
+	var url := api.user_image_url(user.Id, user.PrimaryImageTag)
+	if not url.is_empty(): _fetch_url(target, url)
+
 func fetch_person(target: TextureRect, person: Dictionary) -> void:
 	if not person.get("Id"): return
 	var image_item := person.duplicate()
