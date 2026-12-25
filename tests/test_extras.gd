@@ -103,7 +103,9 @@ func run_checks() -> void:
 	card = browser.extras_view.choices.get_child(0)
 	check(card.item.ExtraReturnItem.Id == "show" and card.item.ExtraReturnSeason.Id == "season-one", "Season extras preserve series and season context")
 	api.hold = true
+	api.calls.clear()
 	browser.open_season({"Id": "old-season", "Name": "Old season"})
+	check(api.calls.filter(func(path: String): return "/old-season/" in path).size() == 2, "Both extras requests start before either completes")
 	browser.open_season({"Id": "new-season", "Name": "New season"})
 	api.hold = false
 	api.release.emit()

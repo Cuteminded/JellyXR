@@ -35,6 +35,7 @@ var scroll: ScrollContainer
 var grid: LibraryGrid
 var navigation_states: Dictionary = {}
 var restore_scroll := -1
+var _saved_grid_top := -1
 var restore_count := 0
 static var previous_hero_ids: Dictionary = {}
 
@@ -107,6 +108,8 @@ func save_navigation_state() -> Dictionary:
 		"scroll": restore_scroll if restore_scroll >= 0 else scroll.scroll_vertical,
 		"count": maxi(offset, restore_count),
 	}
+	if library_id.is_empty() and search.is_empty() and grid and scroll.scroll_vertical >= grid.position.y:
+		navigation_states[parent_id()].grid_top = roundi(grid.position.y)
 	return navigation_states.duplicate(true)
 
 func _restore_location() -> void:
@@ -131,6 +134,7 @@ func refresh(term: String = "", saved: Dictionary = {}) -> void:
 	busy = true
 	has_more = false
 	restore_scroll = int(saved.get("scroll", -1))
+	_saved_grid_top = int(saved.get("grid_top", -1))
 	restore_count = int(saved.get("count", 0))
 	scroll.scroll_vertical = 0
 	search = term
@@ -142,14 +146,24 @@ func refresh(term: String = "", saved: Dictionary = {}) -> void:
 		child.queue_free()
 	status.emit("")
 	loading_changed.emit(true)
-	if term.is_empty() and library_id.is_empty():
-		var resume := await api.resume_items()
-		if current != generation: return
-		if resume.ok and not resume.data.get("Items", []).is_empty():
-			Widgets.label("Continue watching", content, 28)
-			_continue_watching(resume.data.Items)
+	if term.is_empty() and library_id.is_empty(): _load_resume(current)
 	busy = false
 	await _more(current)
+
+func _load_resume(current: int) -> void:
+	var resume := await api.resume_items()
+	if current != generation or not resume.ok or resume.data.get("Items", []).is_empty(): return
+	var top := grid.position.y if grid and scroll.scroll_vertical >= grid.position.y and scroll.scroll_vertical > 0 else -1.0
+	var index := 1 if content.get_child_count() > 0 and content.get_child(0) is LibraryHero else 0
+	var heading := Widgets.label("Continue watching", content, 28)
+	content.move_child(heading, index)
+	var row := _continue_watching(resume.data.Items)
+	content.move_child(row, index + 1)
+	if grid == null and restore_scroll < 0: loading_changed.emit(false)
+	if top >= 0:
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if current == generation: scroll.scroll_vertical += roundi(grid.position.y - top)
 
 func _more(current: int) -> void:
 	if busy or current != generation: return
@@ -192,6 +206,7 @@ func _more(current: int) -> void:
 		await get_tree().process_frame
 		await get_tree().process_frame
 		if current != generation: return
+		if _saved_grid_top >= 0: restore_scroll += roundi(grid.position.y) - _saved_grid_top
 		scroll.scroll_vertical = restore_scroll
 		restore_scroll = -1
 		restore_count = 0
@@ -245,7 +260,7 @@ func _check_more() -> void:
 	if remaining <= LOAD_AHEAD_PIXELS:
 		_more(generation)
 
-func _continue_watching(items: Array) -> void:
+func _continue_watching(items: Array) -> ScrollContainer:
 	var row_scroll := ScrollContainer.new()
 	row_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	row_scroll.custom_minimum_size.y = MediaCard.CARD_HEIGHT
@@ -259,3 +274,4 @@ func _continue_watching(items: Array) -> void:
 		card.artwork = artwork
 		card.chosen.connect(_chosen)
 		holder.add_child(card)
+	return row_scroll

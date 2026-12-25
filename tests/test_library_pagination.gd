@@ -16,6 +16,13 @@ class FixtureApi extends JellyfinClient:
 	var fail_reload := false
 	var photos_only := false
 	signal release_reload
+	signal release_resume
+	var hold_library := false
+	signal release_library
+
+	func resume_items() -> Dictionary:
+		await release_resume
+		return {"ok": true, "data": {"Items": [{"Id": "resume", "Name": "Resume"}]}}
 
 	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, _body: Dictionary = {}) -> Dictionary:
 		if "Ids=" in path:
@@ -32,6 +39,7 @@ class FixtureApi extends JellyfinClient:
 
 	func library(term: String = "", start: int = 0, _parent: String = "", _restore_order: bool = false) -> Dictionary:
 		calls.append([term, start])
+		if hold_library: await release_library
 		await get_tree().process_frame
 		if fail_next:
 			fail_next = false
@@ -146,6 +154,7 @@ func run_checks() -> void:
 	await check_large_grid(library, api)
 	await check_reload(library, api)
 	await check_album(library, api)
+	await check_home(library, api)
 	print("Library pagination failures: ", failures)
 	quit(1 if failures else 0)
 
@@ -270,6 +279,41 @@ func check_reload(library: LibraryView, api: FixtureApi) -> void:
 	await settle()
 	check(library.grid.cache.size() == 25 and library.grid.cache.items.size() == 25 and not library.grid.reload_status.visible, "A late reload cannot populate a new search.")
 	api.hold_reload = false
+
+func check_home(library: LibraryView, api: FixtureApi) -> void:
+	library.library_id = ""
+	api.photos_only = false
+	api.total = 25
+	library.refresh()
+	await settle()
+	check(library.grid != null and not library.busy, "Recently Added loads without waiting for Continue watching.")
+	library.scroll.scroll_vertical = 800
+	await settle()
+	var top := library.grid.global_position.y
+	api.release_resume.emit()
+	await settle()
+	check(library.grid.global_position.y == top, "Late resume items preserve the visible poster row.")
+	check(library.content.get_child(0) is LibraryHero and library.content.get_child(1).text == "Continue watching", "Late resume results appear just below the hero.")
+	check(library.content.get_child(3).text == "Recently Added", "Recently Added follows the resume row.")
+	var saved := library.save_navigation_state()
+	library.refresh("", saved[""])
+	await settle()
+	api.release_resume.emit()
+	await settle()
+	check(library.grid.global_position.y == top, "Returning to Home restores the same visible row even if resume items arrive last.")
+	api.hold_library = true
+	library.refresh()
+	api.release_resume.emit()
+	check(library.grid == null and library.content.get_child(0).text == "Continue watching", "Resume items can arrive before the first page.")
+	api.release_library.emit()
+	await settle()
+	check(library.content.get_child(0) is LibraryHero and library.content.get_child(1).text == "Continue watching", "Home keeps the same order when the library finishes last.")
+	api.hold_library = false
+	library.refresh()
+	library.refresh("search")
+	api.release_resume.emit()
+	await settle()
+	check(library.content.get_child(0).text == "Search results", "A delayed resume response cannot overwrite a search.")
 
 func check_album(library: LibraryView, api: FixtureApi) -> void:
 	api.photos_only = true

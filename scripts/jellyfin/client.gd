@@ -247,12 +247,25 @@ func resume_items() -> Dictionary:
 func details(id: String) -> Dictionary:
 	return await request("/Users/%s/Items/%s" % [user_id, id.uri_encode()])
 
+class ExtrasRequests:
+	signal completed
+	var results := {}
+
+	func fetch(api: JellyfinClient, path: String, endpoint: String) -> void:
+		results[endpoint] = await api.request(path + endpoint)
+		completed.emit()
+
 func extras(id: String) -> Dictionary:
+	var requests := ExtrasRequests.new()
+	var path := "/Users/%s/Items/%s/" % [user_id.uri_encode(), id.uri_encode()]
+	var endpoints := ["SpecialFeatures", "LocalTrailers"]
+	for endpoint in endpoints: requests.fetch(self, path, endpoint)
+	while requests.results.size() < endpoints.size(): await requests.completed
 	var items: Array = []
 	var seen := {}
 	var errors: Array[String] = []
-	for endpoint in ["SpecialFeatures", "LocalTrailers"]:
-		var result := await request("/Users/%s/Items/%s/%s" % [user_id.uri_encode(), id.uri_encode(), endpoint])
+	for endpoint in endpoints:
+		var result: Dictionary = requests.results[endpoint]
 		if not result.ok:
 			errors.append(str(result.get("error", "Could not load extras.")))
 			continue
