@@ -208,9 +208,13 @@ func check_app_switching() -> void:
 	check(video.paused and video.position == 42000, "Changing audio preserves pause state and the current position")
 	check(app.player_overlay.quick_access.tracks_menu.visible and not app.panel.visible, "Audio switching keeps Quick Access open without rebuilding the library")
 	check(app.playback.session.audio_index == 2 and not app.playback.seeking, "A prepared replacement stream completes the track change")
-	app.playback.session.active_playback_mode = "original"
+	var request_count := api.paths.size()
 	await app.playback.select_audio(2)
-	check(api.bodies.back().AudioStreamIndex == 2 and app.playback.session.method == "DirectStream" and video.paused, "Original audio switching preserves the playback mode and pause state")
+	check(api.paths.size() == request_count and video.paused, "Selecting the active audio track keeps the current stream")
+	api.extra_audio = true
+	app.playback.session.active_playback_mode = "original"
+	await app.playback.select_audio(7)
+	check(api.bodies.back().AudioStreamIndex == 7 and app.playback.session.method == "DirectStream" and video.paused, "Original audio switching preserves the playback mode and pause state")
 	app.playback.session.active_playback_mode = "auto"
 	app.player_overlay.show_menu("subtitles")
 	var choices: PlayerTracksMenu = app.player_overlay.quick_access.tracks_menu
@@ -224,6 +228,7 @@ func check_app_switching() -> void:
 	check(not choices.buttons[2].disabled, "Track choices become available again when replacement playback is prepared")
 	api.wait_for_frame = true
 	app.playback.select_audio(2)
+	check(app.playback.seeking, "Selecting another track starts an asynchronous restart")
 	app.player_overlay.close_menu()
 	for frame in range(6): await process_frame
 	check(not app.player_overlay.quick_access.visible and not app.playback.seeking, "An asynchronous track change does not reopen a dismissed Quick Access panel")

@@ -222,7 +222,7 @@ func select_subtitle(index: int) -> void:
 	tracks_changed.emit()
 
 func select_audio(index: int) -> void:
-	if not ready: return
+	if not ready or index == session.selected_audio_index(): return
 	session.audio_index = index
 	await _restart_stream()
 
@@ -241,12 +241,13 @@ func select_quality(playback_mode: String, resolution: int, max_fps: int) -> voi
 	if playback_mode not in JellyXRSettings.PLAYBACK_MODES or not JellyXRSettings.TRANSCODE_PRESETS.has(resolution): return
 	if max_fps not in JellyXRSettings.TRANSCODE_MAX_FPS_OPTIONS: return
 	if playback_mode == "original" and session.burn_subtitles: return
-	if playback_mode == session.active_playback_mode and resolution == session.active_transcode_resolution and max_fps == session.active_transcode_max_fps: return
-	var keep_transcoding := playback_mode == "auto" and session.active_playback_mode == "auto" and session.method == "Transcode"
+	var mode_changed := playback_mode != session.active_playback_mode
+	var limits_changed := resolution != session.active_transcode_resolution or max_fps != session.active_transcode_max_fps
 	session.active_playback_mode = playback_mode
 	session.active_transcode_resolution = resolution
 	session.active_transcode_max_fps = max_fps
-	await _restart_stream(keep_transcoding)
+	if not mode_changed and (not limits_changed or session.method != "Transcode"): return
+	await _restart_stream(not mode_changed and playback_mode == "auto")
 
 func _restart_stream(force_transcode: bool = false, target_ms: int = -1) -> void:
 	pause_on_ready = video.paused

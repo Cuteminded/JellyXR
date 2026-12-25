@@ -68,8 +68,18 @@ func run_checks() -> void:
 	check(api.bodies.size() == count, "Selecting the current quality does not reload playback")
 	view._select_playback_mode("original")
 	check(app.playback.session.active_playback_mode == "original" and playback_request(api).StartTimeTicks == 420000000, "Original mode can be selected during playback")
+	count = api.bodies.size()
+	await app.playback.select_quality("original", 1080, 30)
+	check(api.bodies.size() == count and video.paused, "Changing conversion limits leaves Original playback untouched")
 	view._select_playback_mode("auto")
 	check(app.playback.session.active_playback_mode == "auto" and app.playback.session.method != "Transcode", "Automatic renegotiates original playback after leaving Transcoded")
+	count = api.bodies.size()
+	for method in ["DirectPlay", "DirectStream"]:
+		app.playback.session.method = method
+		await app.playback.select_quality("auto", 720, 30)
+		check(app.playback.session.active_transcode_resolution == 720 and app.playback.session.active_transcode_max_fps == 30, "Automatic retains the new fallback limits")
+		await app.playback.select_quality("auto", 1440, 24)
+		check(api.bodies.size() == count and video.paused, "Fallback limits do not restart %s" % method)
 	app.playback.session.method = "Transcode"
 	view.transcode_choices.get_child(0).pressed.emit()
 	check(app.playback.session.method == "Transcode" and not playback_request(api).AllowVideoStreamCopy, "Adjusting Automatic fallback limits keeps the stream transcoded")
