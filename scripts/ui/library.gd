@@ -127,6 +127,15 @@ func _update_path() -> void:
 	path_label.tooltip_text = path_label.text
 	field.placeholder_text = "Search " + folder_name()
 
+func refresh_sort() -> void:
+	for saved in navigation_states.values():
+		saved.erase("scroll")
+		saved.erase("count")
+		saved.erase("grid_top")
+	if library_id.is_empty() and search.is_empty(): return
+	if collection_mode and not folder_path.is_empty(): return
+	refresh(search)
+
 func refresh(term: String = "", saved: Dictionary = {}) -> void:
 	_update_path()
 	generation += 1

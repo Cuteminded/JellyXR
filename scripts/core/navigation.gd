@@ -101,8 +101,7 @@ func open_library(id: String, title: String, folder_path: Array = [], navigation
 	library.folder_path = library_folder_path.duplicate(true)
 	library.navigation_states = library_navigation_states.duplicate(true)
 	library.folder_changed.connect(func(path: Array): library_folder_path = path)
-	api.library_sort_by = settings.library_sort_by
-	api.library_sort_order = settings.library_sort_order
+	_sync_library_sort()
 	library.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	library.status.connect(func(message: String):
 		if library == browsing_return_page:
@@ -370,6 +369,12 @@ func _preserve_browsing_page() -> void:
 			child.reparent(viewport)
 	clear_page(true)
 
+func _sync_library_sort() -> bool:
+	var changed := api.library_sort_by != settings.library_sort_by or (settings.library_sort_by != "Random" and api.library_sort_order != settings.library_sort_order)
+	api.library_sort_by = settings.library_sort_by
+	api.library_sort_order = settings.library_sort_order
+	return changed
+
 func restore_browsing_page() -> void:
 	if not is_instance_valid(browsing_return_page):
 		show_library()
@@ -382,3 +387,5 @@ func restore_browsing_page() -> void:
 	shell.heading.text = browsing_return_heading
 	shell.set_status(browsing_return_status)
 	panel.show()
+	if previous is LibraryView and previous is not PersonView and _sync_library_sort():
+		previous.refresh_sort()

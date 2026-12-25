@@ -58,6 +58,27 @@ func load_and_scroll(view: LibraryView, position: int) -> void:
 	view.scroll.scroll_vertical = position
 	await settle()
 
+func check_settings_return(app: Node, api: FixtureApi, view: LibraryView) -> void:
+	api.token = "fixture"
+	var calls := api.calls.size()
+	var grid := view.grid
+	app.navigation.show_settings()
+	app.navigation.restore_browsing_page()
+	await settle()
+	check(view.grid == grid and api.calls.size() == calls, "Unchanged sorting keeps the existing page")
+	app.navigation.show_settings()
+	app.settings.library_sort_by = "PremiereDate"
+	app.settings.library_sort_order = "Descending"
+	app.navigation.restore_browsing_page()
+	await settle()
+	check(api.library_sort_by == "PremiereDate" and api.library_sort_order == "Descending", "Returning applies both sorting preferences")
+	check(api.calls.size() == calls + 1 and api.calls.back() == ["different", 0, "movies"], "Sorting reloads the active search once from the first page")
+	app.navigation.show_settings()
+	app.settings.library_sort_order = "Ascending"
+	app.navigation.restore_browsing_page()
+	await settle()
+	check(api.library_sort_order == "Ascending" and api.calls.size() == calls + 2, "Changing only the sort direction also refreshes the library")
+
 func check_random_return(app: Node, api: FixtureApi) -> void:
 	app.settings.library_sort_by = "Random"
 	app.navigation.open_library("movies", "Movies")
@@ -71,6 +92,11 @@ func check_random_return(app: Node, api: FixtureApi) -> void:
 	view = app.page.get_child(0)
 	check(view.scroll.scroll_vertical == 1500 and view.grid.ids == ids, "Back restores the same randomly sorted movies at the saved position")
 	check(api.catalogs == 1, "Back reuses the random catalog across pages")
+	app.navigation.show_settings()
+	app.settings.library_sort_order = "Descending"
+	app.navigation.restore_browsing_page()
+	await settle()
+	check(api.catalogs == 1 and view.grid.ids == ids and view.scroll.scroll_vertical == 1500, "Changing direction does not reshuffle Random")
 	view.refresh()
 	await settle()
 	check(api.catalogs == 2 and view.grid.ids[0] == str(api.total - 1), "Refreshing requests a new shuffle")
@@ -122,6 +148,7 @@ func run_checks() -> void:
 	view.refresh("different")
 	await settle()
 	check(view.scroll.scroll_vertical == 0, "A new search starts at the top")
+	await check_settings_return(app, api, view)
 	app.navigation.open_library("movies", "Movies")
 	await settle()
 	view = app.page.get_child(0)
