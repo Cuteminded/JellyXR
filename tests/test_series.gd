@@ -90,11 +90,13 @@ func run_checks() -> void:
 	var view := DetailsView.new()
 	view.api = api
 	view.item = {"Id": "agatha", "Name": "Agatha All Along", "Type": "Series", "ProductionYear": 2024, "OfficialRating": "NL-12", "CommunityRating": 7.2, "Genres": ["Action", "Adventure", "Comedy"], "Overview": "Agatha sets out on the Witches' Road with a new coven to reclaim her powers.", "Studios": [{"Name": "Disney+"}]}
+	view.item.People = [{"Id": "actor", "Name": "Cast member"}]
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.play_requested.connect(func(item: Dictionary): selected.append(item))
 	shell.page.add_child(view)
 	await settle()
 	var browser := view.series_browser
+	check(view.cast_carousel.get_index() < browser.get_index(), "Cast & crew appears above seasons and episodes.")
 	check(not browser.next_up_section.visible, "Series without a next episode hide Next Up.")
 	api.next_up_items = [{"Id": "next", "Name": "Next episode", "ParentIndexNumber": 2, "IndexNumber": 1, "SeasonId": "two", "UserData": {"PlaybackPositionTicks": 3000000000}}]
 	browser.load_seasons()

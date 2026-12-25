@@ -62,7 +62,18 @@ func _ready() -> void:
 		movie_parts_view.play_requested.connect(func(part: Dictionary): play_requested.emit(part))
 		body.add_child(movie_parts_view)
 	_build_information()
-	if item.get("Type", "") == "Series":
+	var item_type := str(item.get("Type", ""))
+	if item_type == "Series": _build_people()
+	if item_type in ["Movie", "Series", "MusicVideo"]:
+		extras_view = preload("res://scripts/ui/extras_view.gd").new()
+		extras_view.api = api
+		extras_view.artwork = artwork
+		extras_view.item_id = str(item.Id)
+		extras_view.return_item = item
+		extras_view.play_requested.connect(func(extra: Dictionary): play_requested.emit(extra))
+		extras_view.version_requested.connect(func(extra: Dictionary): version_requested.emit(extra))
+		body.add_child(extras_view)
+	if item_type == "Series":
 		series_browser = SeriesBrowser.new()
 		series_browser.scroll = scroll
 		series_browser.api = api
@@ -76,16 +87,8 @@ func _ready() -> void:
 		series_browser.section_changed.connect(_position_scroll)
 		body.add_child(series_browser)
 		_initial_series_generation = series_browser.generation
-	if item.get("Type", "") in ["Movie", "Series", "MusicVideo"]:
-		extras_view = preload("res://scripts/ui/extras_view.gd").new()
-		extras_view.api = api
-		extras_view.artwork = artwork
-		extras_view.item_id = str(item.Id)
-		extras_view.return_item = item
-		extras_view.play_requested.connect(func(extra: Dictionary): play_requested.emit(extra))
-		extras_view.version_requested.connect(func(extra: Dictionary): version_requested.emit(extra))
-		body.add_child(extras_view)
-	_build_people()
+	else:
+		_build_people()
 	if initial_scroll.y >= 0: _position_scroll()
 
 func _build_header() -> void:
