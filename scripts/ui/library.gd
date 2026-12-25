@@ -13,6 +13,7 @@ var library_id := ""
 var library_name := "Home"
 var favourites_only := false
 var show_hero := true
+var hide_empty_section := false
 var folder_mode := false
 var collection_mode := false
 var folder_path: Array = []
@@ -22,6 +23,7 @@ var path_label: Label
 var search_row: HBoxContainer
 var field: LineEdit
 var content: VBoxContainer
+var content_header: Control
 var artwork: ArtworkLoader
 var offset := 0
 var search := ""
@@ -68,6 +70,7 @@ func _ready() -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 24)
 	scroll.add_child(content)
+	if content_header: content.add_child(content_header)
 	var scrollbar := scroll.get_v_scroll_bar()
 	scrollbar.value_changed.connect(func(_value: float): _check_more.call_deferred())
 	scrollbar.changed.connect(func(): _check_more.call_deferred())
@@ -134,6 +137,7 @@ func refresh(term: String = "", saved: Dictionary = {}) -> void:
 	offset = 0
 	grid = null
 	for child in content.get_children():
+		if child == content_header: continue
 		content.remove_child(child)
 		child.queue_free()
 	status.emit("")
@@ -176,7 +180,7 @@ func _more(current: int) -> void:
 	var empty := "No favourites yet." if favourites_only and search.is_empty() else "No matching %s." % noun
 	if collection_mode and search.is_empty():
 		empty = "No collections yet." if folder_path.is_empty() else "No supported items in this collection."
-	status.emit(empty if grid.cache.size() == 0 else "")
+	status.emit(empty if grid.visible and grid.cache.size() == 0 else "")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if current != generation: return
@@ -207,8 +211,10 @@ func _start_grid(items: Array) -> void:
 	var title := "Recently Added" if library_id.is_empty() else folder_name()
 	if collection_mode: title = ""
 	if not search.is_empty(): title = "Search results"
-	if not title.is_empty(): Widgets.label(title, content, 28)
+	var show_section := not hide_empty_section or not items.is_empty() or not search.is_empty()
+	if show_section and not title.is_empty(): Widgets.label(title, content, 28)
 	grid = LibraryGrid.new()
+	grid.visible = show_section
 	grid.api = api
 	grid.scroll = scroll
 	grid.artwork = artwork
