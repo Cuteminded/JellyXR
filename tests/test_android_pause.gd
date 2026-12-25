@@ -9,6 +9,17 @@ class FixtureApi extends JellyfinClient:
 
 class FixtureBridge extends RefCounted:
 	var paused := false
+	var version := 0
+	var version_reads := 0
+	var matrix_reads := 0
+
+	func texture_transform_version() -> int:
+		version_reads += 1
+		return version
+
+	func texture_transform() -> PackedFloat32Array:
+		matrix_reads += 1
+		return PackedFloat32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
 
 	func set_paused(value: bool) -> void: paused = value
 	func position_ms() -> int: return 42000
@@ -19,6 +30,24 @@ class FixtureBridge extends RefCounted:
 
 func _initialize() -> void:
 	call_deferred("run_checks")
+
+func check_transform(video: AndroidVideo, bridge: FixtureBridge) -> void:
+	video._process(0.01)
+	assert(bridge.version_reads == 0, "Closed streams skip texture polling")
+	video.stream_open = true
+	video._process(0.01)
+	assert(bridge.matrix_reads == 0 and not video.frame_visible, "No transform is read before the first frame")
+	bridge.version = 1
+	for frame in range(5): video._process(0.01)
+	assert(video.frame_visible and bridge.matrix_reads == 1, "Identical frames reuse the shader transform")
+	bridge.version = 2
+	video._process(0.01)
+	assert(bridge.matrix_reads == 2, "A new transform is applied once")
+	video.stop()
+	video.stream_open = true
+	video._process(0.01)
+	assert(bridge.matrix_reads == 3 and video.frame_visible, "A new stream always applies its first transform")
+	video.stop()
 
 func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
@@ -32,6 +61,7 @@ func run_checks() -> void:
 	root.add_child(app)
 	video.bridge = bridge
 	video.set_process(false)
+	check_transform(video, bridge)
 	var session: PlaybackSession = app.playback.session
 	session.item = {"Id": "movie"}
 	session.source = {"Id": "source"}

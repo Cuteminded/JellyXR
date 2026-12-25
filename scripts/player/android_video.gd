@@ -5,6 +5,7 @@ var texture: ExternalTexture
 var playback_generation := 0
 var stream_open := false
 var frame_visible := false
+var _transform_version := 0
 var volume_poll_elapsed := 0.0
 var unmuted_volume := 1.0
 
@@ -112,6 +113,7 @@ func open(url: String, authorization: String, start_ms: int) -> void:
 func _clear_frame() -> void:
 	stream_open = false
 	frame_visible = false
+	_transform_version = 0
 	if material != null:
 		material.set_shader_parameter("video_ready", false)
 		material.set_shader_parameter("video_frame_size", Vector2.ZERO)
@@ -146,11 +148,15 @@ func _process(delta: float) -> void:
 	if volume_poll_elapsed >= 0.25:
 		volume_poll_elapsed = 0.0
 		_sync_system_volume()
-	if not available() or material == null: return
-	var ready: bool = stream_open and bridge.has_video_frame()
+	if not stream_open or material == null or not available(): return
+	var version: int = bridge.texture_transform_version()
+	if version == _transform_version: return
+	_transform_version = version
+	var ready := version != 0
 	if ready != frame_visible:
 		frame_visible = ready
 		material.set_shader_parameter("video_ready", ready)
+	if not ready: return
 	var matrix: PackedFloat32Array = bridge.texture_transform()
 	if matrix.size() == 16:
 		material.set_shader_parameter("texture_transform", Projection(Vector4(matrix[0], matrix[1], matrix[2], matrix[3]), Vector4(matrix[4], matrix[5], matrix[6], matrix[7]), Vector4(matrix[8], matrix[9], matrix[10], matrix[11]), Vector4(matrix[12], matrix[13], matrix[14], matrix[15])))

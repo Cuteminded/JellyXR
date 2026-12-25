@@ -3,7 +3,6 @@ package nu.lizzy.jellyxr.video;
 import android.content.Context;
 import android.graphics.SurfaceTexture;
 import android.media.AudioManager;
-import android.opengl.Matrix;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -22,7 +21,8 @@ import javax.microedition.khronos.opengles.GL10;
 public final class JellyXRVideo extends GodotPlugin {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicBoolean frameAvailable = new AtomicBoolean();
-    private final float[] transform = new float[16];
+    private final float[] frameTransform = new float[16];
+    private final TextureTransform transform = new TextureTransform();
     private final PlaybackWatchdog watchdog = new PlaybackWatchdog();
     private volatile long lastFrame;
     private final Runnable pollPlayback = this::pollPlayback;
@@ -58,7 +58,6 @@ public final class JellyXRVideo extends GodotPlugin {
 
     public JellyXRVideo(Godot godot) {
         super(godot);
-        Matrix.setIdentityM(transform, 0);
     }
 
     @Override public String getPluginName() { return "JellyXRVideo"; }
@@ -143,7 +142,8 @@ public final class JellyXRVideo extends GodotPlugin {
     @Override public void onGLDrawFrame(GL10 gl) {
         if (texture != null && frameAvailable.compareAndSet(true, false)) {
             texture.updateTexImage();
-            synchronized (transform) { texture.getTransformMatrix(transform); }
+            texture.getTransformMatrix(frameTransform);
+            transform.update(frameTransform);
             if (textureGeneration == generation.get()) readyGeneration = textureGeneration;
         }
     }
@@ -168,9 +168,8 @@ public final class JellyXRVideo extends GodotPlugin {
         main.postDelayed(pollPlayback, 250);
     }
 
-    @UsedByGodot public float[] texture_transform() {
-        synchronized (transform) { return transform.clone(); }
-    }
+    @UsedByGodot public int texture_transform_version() { return has_video_frame() ? transform.version() : 0; }
+    @UsedByGodot public float[] texture_transform() { return transform.snapshot(); }
 
     @UsedByGodot public int position_ms() { return position; }
     @UsedByGodot public int duration_ms() { return duration; }

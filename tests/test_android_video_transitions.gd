@@ -17,8 +17,8 @@ class FixtureBridge extends RefCounted:
 	func stop_video() -> void:
 		pass
 
-	func has_video_frame() -> bool:
-		return ready
+	func texture_transform_version() -> int:
+		return 1 if ready else 0
 
 	func texture_transform() -> PackedFloat32Array:
 		return PackedFloat32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
