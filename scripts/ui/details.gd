@@ -31,6 +31,7 @@ var backdrop: TextureRect
 var cast_carousel: CastCarousel
 var series_playback_status: Label
 var series_playback_loading := false
+var _series_request := 0
 var movie_parts_view: MoviePartsView
 var extras_view: VBoxContainer
 
@@ -74,6 +75,8 @@ func _ready() -> void:
 		extras_view.version_requested.connect(func(extra: Dictionary): version_requested.emit(extra))
 		body.add_child(extras_view)
 	if item_type == "Series":
+		hidden.connect(_finish_series_request)
+		play_requested.connect(_finish_series_request.unbind(1))
 		series_browser = SeriesBrowser.new()
 		series_browser.scroll = scroll
 		series_browser.api = api
@@ -244,20 +247,26 @@ func _action_row(parent: Control) -> HFlowContainer:
 	parent.add_child(row)
 	return row
 
+func _finish_series_request() -> void:
+	if not series_playback_loading: return
+	_series_request += 1
+	series_playback_loading = false
+	play_button.disabled = false
+	play_button.text = "Play series"
+
 func _play_item() -> void:
 	if item.get("Type", "") != "Series":
 		play_requested.emit(item)
 		return
 	if series_playback_loading: return
+	var current := _series_request
 	series_playback_loading = true
 	play_button.disabled = true
 	play_button.text = "Loading episode..."
 	series_playback_status.hide()
 	var result := await api.series_playback(str(item.Id))
-	if not is_inside_tree(): return
-	series_playback_loading = false
-	play_button.disabled = false
-	play_button.text = "Play series"
+	if current != _series_request or not is_inside_tree(): return
+	_finish_series_request()
 	if not result.ok:
 		series_playback_status.text = "Could not load an episode. Try again."
 		series_playback_status.show()

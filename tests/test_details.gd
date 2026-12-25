@@ -145,6 +145,19 @@ func run_checks() -> void:
 	await settle()
 	check(selected.size() == 2 and view.series_playback_status.text == "No episodes available for this series.", "Empty series show a message without playing the series item.")
 	series_api.hold_playback = true
+	series_api.playback_items = [{"Id": "late"}]
+	view.play_button.pressed.emit()
+	view.hide()
+	view.show()
+	check(not view.play_button.disabled and view.play_button.text == "Play series", "Returning to cached details allows a new request")
+	series_api.release_playback.emit()
+	await settle()
+	check(selected.size() == 2, "A request from before navigation cannot start playback after returning")
+	view.play_button.pressed.emit()
+	view.play_requested.emit({"Id": "chosen"})
+	series_api.release_playback.emit()
+	await settle()
+	check(selected.size() == 3 and selected.back().Id == "chosen", "A manual episode selection supersedes pending series playback")
 	view.play_button.pressed.emit()
 	var calls := series_api.playback_calls
 	view.play_button.pressed.emit()
@@ -152,7 +165,7 @@ func run_checks() -> void:
 	view.get_parent().remove_child(view)
 	series_api.release_playback.emit()
 	await settle()
-	check(selected.size() == 2, "Leaving the details view prevents late responses from starting playback.")
+	check(selected.size() == 3, "Leaving the details view prevents late responses from starting playback.")
 	view.free()
 	view = show_details(shell, {"Id": "series", "Name": "Example series", "Type": "Series"})
 	await settle()
