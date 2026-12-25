@@ -314,6 +314,7 @@ func _build_people() -> void:
 	if people.is_empty(): return
 	cast_carousel = CastCarousel.new()
 	cast_carousel.people = people
+	cast_carousel.page_scroll = scroll
 	cast_carousel.artwork = artwork
 	cast_carousel.person_selected.connect(person_requested.emit)
 	body.add_child(cast_carousel)

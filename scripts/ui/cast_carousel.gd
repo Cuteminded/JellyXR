@@ -3,6 +3,11 @@ extends VBoxContainer
 
 signal person_selected(person: Dictionary)
 
+const CastCard = preload("res://scripts/ui/cast_card.gd")
+const CARD_SPACING := 18
+const STRIDE := CastCard.PORTRAIT_SIZE.x + CARD_SPACING
+
+var page_scroll: ScrollContainer
 var people: Array = []
 var artwork: ArtworkLoader
 var scroll: ScrollContainer
@@ -10,10 +15,26 @@ var cards: HBoxContainer
 var previous_button: Button
 var next_button: Button
 
-const PORTRAIT_SIZE := Vector2(180, 270)
-const CARD_SPACING := 18
+var _content := MarginContainer.new()
+var _buffer := Control.new()
+var _portraits: Dictionary[int, TextureRect] = {}
+var _visible_cards: Dictionary[int, CastCard] = {}
+var _spare_card: CastCard
+var _window := Vector3i(-1, -1, -1)
+var _queued := false
 
 func _ready() -> void:
+	people = people.filter(func(person: Dictionary): return person.get("Name") not in [null, ""])
+	_build_heading()
+	_build_scroll()
+	visibility_changed.connect(_queue_layout)
+	item_rect_changed.connect(_queue_layout)
+	if page_scroll:
+		page_scroll.get_v_scroll_bar().value_changed.connect(_queue_layout.unbind(1))
+		page_scroll.resized.connect(_queue_layout)
+	_queue_layout()
+
+func _build_heading() -> void:
 	add_theme_constant_override("separation", 18)
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 12)
@@ -28,6 +49,8 @@ func _ready() -> void:
 	previous_button.tooltip_text = "Previous cast members"
 	next_button.accessibility_name = "Next cast members"
 	next_button.tooltip_text = "Next cast members"
+
+func _build_scroll() -> void:
 	scroll = ScrollContainer.new()
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -35,73 +58,113 @@ func _ready() -> void:
 	scroll.custom_minimum_size.y = 360
 	scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(scroll)
+	_content.custom_minimum_size.x = maxf(0, people.size() * STRIDE - CARD_SPACING)
+	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll.add_child(_content)
 	cards = HBoxContainer.new()
 	cards.add_theme_constant_override("separation", CARD_SPACING)
-	scroll.add_child(cards)
-	for person in people:
-		if person.get("Name"): _add_person(person)
+	cards.resized.connect(_keep_row_height)
+	_content.add_child(cards)
+	_buffer.hide()
+	add_child(_buffer)
 	var bar := scroll.get_h_scroll_bar()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.value_changed.connect(func(_value: float): _update_navigation())
-	bar.changed.connect(func(): _update_navigation.call_deferred())
-	_update_navigation.call_deferred()
+	bar.value_changed.connect(_queue_layout.unbind(1))
+	bar.changed.connect(_queue_layout)
+	scroll.resized.connect(_queue_layout)
 
-func _add_person(person: Dictionary) -> void:
-	var tile := PanelContainer.new()
-	tile.custom_minimum_size.x = PORTRAIT_SIZE.x
-	tile.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cards.add_child(tile)
-	var card := VBoxContainer.new()
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_theme_constant_override("separation", 8)
-	tile.add_child(card)
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = PORTRAIT_SIZE
-	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_theme_stylebox_override("panel", Widgets.surface(Color("25334a"), 12))
-	card.add_child(frame)
-	var fallback := Widgets.label(str(person.Name).left(1).to_upper(), frame, 48)
-	fallback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fallback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	fallback.add_theme_color_override("font_color", Color("b0bbce"))
+func _keep_row_height() -> void:
+	scroll.custom_minimum_size.y = maxf(scroll.custom_minimum_size.y, cards.size.y)
+
+func _queue_layout() -> void:
+	if _queued: return
+	_queued = true
+	_layout.call_deferred()
+
+func _layout() -> void:
+	_queued = false
+	if not is_inside_tree(): return
+	_update_navigation()
+	var first := 0
+	var end := 0
+	var group := 0
+	if _row_visible():
+		first = floori((scroll.scroll_horizontal + CARD_SPACING) / STRIDE)
+		end = mini(people.size(), ceili((scroll.scroll_horizontal + scroll.size.x) / STRIDE))
+		group = ceili(scroll.size.x / STRIDE)
+	var window := Vector3i(first, end, group)
+	if _window == window: return
+	_window = window
+	_content.add_theme_constant_override("margin_left", int(first * STRIDE))
+	_update_portraits(first, end, group)
+	_show_cards(first, end)
+
+func _row_visible() -> bool:
+	if not is_visible_in_tree() or scroll.size.x <= 0: return false
+	return not page_scroll or page_scroll.get_global_rect().intersects(scroll.get_global_rect())
+
+func _update_portraits(first: int, end: int, group: int) -> void:
+	# Share one extra screen of portraits between both ends of the visible row.
+	var count := end - first + group
+	var start := clampi(first - floori(group * 0.5), 0, maxi(0, people.size() - count))
+	var limit := mini(people.size(), start + count)
+	for index in _portraits.keys():
+		var portrait := _portraits[index]
+		if index < start or index >= limit:
+			artwork.clear(portrait)
+			portrait.get_parent().remove_child(portrait)
+			portrait.queue_free()
+			_portraits.erase(index)
+		elif _visible_cards.has(index) and (index < first or index >= end):
+			portrait.reparent(_buffer, false)
+	for index in range(first, end): _load_portrait(index)
+	for index in range(end, limit): _load_portrait(index)
+	for index in range(first - 1, start - 1, -1): _load_portrait(index)
+
+func _load_portrait(index: int) -> void:
+	if _portraits.has(index): return
 	var portrait := TextureRect.new()
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	portrait.accessibility_name = "Portrait of " + str(person.Name)
-	frame.add_child(portrait)
-	artwork.fetch_person(portrait, person)
-	_caption(str(person.Name), card, 24)
-	var role := str(person.get("Role") if person.get("Role") else person.get("Type", ""))
-	if not role.is_empty():
-		_caption(role, card, 20).add_theme_color_override("font_color", Color("b0bbce"))
-	if person.get("Id"): _add_person_button(tile, person)
+	portrait.accessibility_name = "Portrait of " + str(people[index].Name)
+	_buffer.add_child(portrait)
+	_portraits[index] = portrait
+	artwork.fetch_person(portrait, people[index])
 
-func _add_person_button(tile: PanelContainer, person: Dictionary) -> void:
-	var button := Widgets.button("", func(): person_selected.emit(person), tile)
-	button.custom_minimum_size = Vector2.ZERO
-	button.accessibility_name = "Open " + str(person.Name)
-	button.tooltip_text = button.accessibility_name
-	var outline := Widgets.surface(Color.TRANSPARENT, 12)
-	outline.draw_center = false
-	outline.set_border_width_all(3)
-	outline.border_color = Color("6de3cf")
-	button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	for state in ["hover", "pressed", "focus"]:
-		button.add_theme_stylebox_override(state, outline)
+func _show_cards(first: int, end: int) -> void:
+	var spare: Array[CastCard] = []
+	if _spare_card:
+		spare.append(_spare_card)
+		_spare_card = null
+	for index in _visible_cards.keys():
+		if index < first or index >= end:
+			spare.append(_visible_cards[index])
+			_visible_cards.erase(index)
+	for index in range(first, end):
+		if not _visible_cards.has(index):
+			var card: CastCard = _create_card() if spare.is_empty() else spare.pop_back()
+			if card.get_parent() != cards: card.reparent(cards, false)
+			card.set_person(people[index], _portraits[index])
+			_visible_cards[index] = card
+		var tile := _visible_cards[index]
+		if tile.get_index() != index - first: cards.move_child(tile, index - first)
+	# A card can scroll out a few pixels before its replacement scrolls in.
+	if first < end and not spare.is_empty():
+		_spare_card = spare.pop_back()
+		if _spare_card.get_parent() != _buffer: _spare_card.reparent(_buffer, false)
+	for card in spare:
+		card.get_parent().remove_child(card)
+		card.queue_free()
 
-func _caption(value: String, parent: Node, font_size: int) -> Label:
-	var label := Widgets.label(value, parent, font_size)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_constant_override("line_spacing", 3)
-	return label
+func _create_card() -> CastCard:
+	var card := CastCard.new()
+	card.selected.connect(person_selected.emit)
+	cards.add_child(card)
+	return card
 
 func _move(direction: int) -> void:
-	scroll.scroll_horizontal += int(direction * maxf(PORTRAIT_SIZE.x + CARD_SPACING, scroll.size.x - PORTRAIT_SIZE.x - CARD_SPACING))
+	scroll.scroll_horizontal += int(direction * maxf(STRIDE, scroll.size.x - STRIDE))
 
 func _gui_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or not event.pressed: return
