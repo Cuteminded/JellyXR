@@ -41,6 +41,20 @@ jobs:
             "$executable"
           done
 
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Run Android playback checks
+        run: |
+          source_dir=native/android/src/main/java/nu/lizzy/jellyxr/video
+          for test in PlaybackWatchdog TextureTransform; do
+            javac -d "$RUNNER_TEMP" "$source_dir/$test.java" "tests/${test}Test.java"
+            java -cp "$RUNNER_TEMP" "nu.lizzy.jellyxr.video.${test}Test"
+          done
+
       - name: Run Python unit tests
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
 
