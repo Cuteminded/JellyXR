@@ -14,6 +14,7 @@ class FixtureApi extends JellyfinClient:
 	var reloads: Array = []
 	var hold_reload := false
 	var fail_reload := false
+	var missing_ids: Array[String] = []
 	var photos_only := false
 	signal release_reload
 	signal release_resume
@@ -32,7 +33,8 @@ class FixtureApi extends JellyfinClient:
 			await get_tree().process_frame
 			if fail_reload: return {"ok": false, "error": "Offline"}
 			var restored := []
-			for id in ids: restored.push_front(_item(int(id)))
+			for id in ids:
+				if id not in missing_ids: restored.push_front(_item(int(id)))
 			return {"ok": true, "data": {"Items": restored}}
 		favourite_requests.append(path)
 		return {"ok": true, "data": {"Items": [{"Id": "saved", "Name": "Saved movie"}], "TotalRecordCount": 1}}
@@ -214,6 +216,11 @@ func check_large_grid(library: LibraryView, api: FixtureApi) -> void:
 	photos.capture(library, library.grid.cache.items[999])
 	check(photos.items.size() == 3 and photos.index == 2, "Photo navigation includes titles scrolled out of the grid.")
 	check((await photos.step(-1, api)).item.Id == "500", "Previous photo resolves an evicted item by ID.")
+	api.missing_ids.assign(["0"])
+	bar.value = 0
+	await settle()
+	api.missing_ids.clear()
+	check(not library.grid.photo_indices.has(0) and library.grid.photo_indices.has(500), "Photo navigation skips a deleted photo without shifting later photos.")
 
 func check_fast_scroll(library: LibraryView) -> void:
 	var card := find_card(library, "0")
@@ -269,8 +276,16 @@ func check_reload(library: LibraryView, api: FixtureApi) -> void:
 	check(not status.visible and find_card(library, "0") != null and find_card(library, "24") != null, "Retry restores the original first page.")
 	check(library.grid.get_child(0).item.Id == "0" and library.grid.get_child(24).item.Id == "24", "Reloads preserve grid order even when Jellyfin reverses the results.")
 	check(library.offset == 300 and bar.max_value == height and api.calls.size() == forward, "Reloading an old page leaves forward pagination and scroll range intact.")
-	api.hold_reload = true
+	api.missing_ids.assign(["287"])
+	requests = api.reloads.size()
 	bar.value = bar.max_value - bar.page
+	await settle()
+	check(not status.visible and api.reloads.size() == requests + 1, "A removed title does not trigger a retry loop.")
+	check(find_card(library, "287") == null and find_card(library, "286") != null and find_card(library, "288") != null, "Only the deleted item is hidden.")
+	check(library.grid.cache.items[288].Id == "288" and library.grid.ids[288] == "288" and bar.max_value == height, "A partial reload keeps neighboring metadata aligned.")
+	api.missing_ids.clear()
+	api.hold_reload = true
+	bar.value = library.grid.position.y
 	await settle()
 	check(status.visible, "A jump to an evicted page starts a reload.")
 	library.refresh("new search")

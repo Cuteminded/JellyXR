@@ -80,7 +80,7 @@ func _show_cards(first: int, end: int) -> void:
 		if not _cards.has(index) and not spare.is_empty():
 			_cards[index] = spare.pop_back()
 			recycled = true
-		if not cache.items.has(index):
+		if not cache.items.has(index) or cache.items[index].is_empty():
 			if _cards.has(index): _hide_card(_cards[index])
 			continue
 		if not _cards.has(index):
@@ -137,6 +137,10 @@ func _reload() -> void:
 	_loading = false
 	var page: Array = result.data.get("Items", []) if result.ok else []
 	if page.size() == count:
+		_failed = -1
+		# Empty entries keep the original grid positions without retrying deleted titles.
+		for index in page.size():
+			if page[index].is_empty(): photo_indices.erase(offset + index)
 		cache.store(offset, page, _first, _end)
 	else:
 		_failed = offset

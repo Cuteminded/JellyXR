@@ -217,14 +217,16 @@ func library_items_by_id(ids: Array) -> Dictionary:
 	var values := {"UserId": user_id, "Ids": ",".join(ids), "Fields": "Overview,UserData", "Recursive": "true", "CollapseBoxSetItems": "false", "Limit": ids.size()}
 	var result := await request("/Items" + query(values))
 	if not result.ok: return result
-	return {"ok": true, "data": {"Items": _ordered_items(result.data.get("Items", []), ids)}}
+	if not result.data is Dictionary or not result.data.get("Items") is Array:
+		return {"ok": false, "error": "Could not reload library items."}
+	return {"ok": true, "data": {"Items": _ordered_items(result.data.Items, ids, true)}}
 
-func _ordered_items(items: Array, ids: Array) -> Array:
+func _ordered_items(items: Array, ids: Array, keep_missing: bool = false) -> Array:
 	var by_id := {}
 	for item in items: by_id[str(item.Id)] = item
 	var ordered := []
 	for id in ids:
-		if by_id.has(id): ordered.append(by_id[id])
+		if keep_missing or by_id.has(id): ordered.append(by_id.get(id, {}))
 	return ordered
 
 func views() -> Dictionary:
