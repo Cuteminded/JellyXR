@@ -96,10 +96,13 @@ func set_item(value: Dictionary) -> void:
 	subtitle.visible = show_details
 	subtitle.text = "" if photo else DetailsMetadata.year(item)
 	if item.get("Type") == "Series": subtitle.text = (subtitle.text + "  /  Series").trim_prefix("  /  ")
-	var user_data: Dictionary = item.get("UserData", {}) if item.get("UserData") else {}
-	watched_badge.visible = show_details and user_data.get("Played", false)
-	progress.value = float(user_data.get("PlayedPercentage", 0))
-	progress.visible = show_details and progress.value > 0 and progress.value < 100
 	if folder: accessibility_name += ", folder"
 	elif collection: accessibility_name += ", collection"
-	elif watched_badge.visible: accessibility_name += ", watched"
+	refresh_progress()
+
+func refresh_progress() -> void:
+	var user_data: Dictionary = item.get("UserData", {}) if item.get("UserData") else {}
+	watched_badge.visible = subtitle.visible and user_data.get("Played", false)
+	progress.value = float(user_data.get("PlayedPercentage", 0))
+	progress.visible = subtitle.visible and progress.value > 0 and progress.value < 100
+	if subtitle.visible: accessibility_name = title.text + (", watched" if watched_badge.visible else "")

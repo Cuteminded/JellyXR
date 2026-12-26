@@ -24,6 +24,8 @@ var library_generation := 0
 var library_results: Dictionary = {}
 var library_folder_path: Array = []
 var library_navigation_states: Dictionary = {}
+var _saved_library: LibraryView
+var _library_status := ""
 var page_generation := 0
 var browsing_return_page: Control
 var browsing_return_heading := ""
@@ -41,6 +43,7 @@ func setup(ui: UiShell, menu: MeshInstance3D, input: VRKeyboard) -> void:
 	shell.return_from_settings.connect(restore_browsing_page)
 
 func reset_history() -> void:
+	_discard_library()
 	clear_credit_history()
 	library_navigation_states.clear()
 	library_folder_path.clear()
@@ -69,17 +72,54 @@ func clear_page(keep_browsing_return: bool = false) -> void:
 	browsing_requested.emit()
 	keyboard.hide()
 	for child in page.get_children():
+		if child is DetailsView and is_instance_valid(_saved_library):
+			_saved_library.update_title(child.item)
 		page.remove_child(child)
 		child.queue_free()
 
+func _discard_library() -> void:
+	if is_instance_valid(_saved_library): _saved_library.queue_free()
+	_saved_library = null
+	_library_status = ""
+
+func mark_resume_changed() -> void:
+	if is_instance_valid(_saved_library): _saved_library.resume_changed = true
+
 func show_library() -> void:
+	if closing: return
+	if is_instance_valid(_saved_library):
+		_restore_library()
+		return
+	if browsing_return_page is LibraryView and browsing_return_page is not PersonView:
+		restore_browsing_page()
+		return
+	if page.get_child_count() == 1 and page.get_child(0) is LibraryView and page.get_child(0) is not PersonView:
+		page_generation += 1
+		shell.set_content_loading(false)
+		shell.set_status(_library_status)
+		browsing_requested.emit()
+		keyboard.hide()
+		return
 	var title := "Home"
 	if shell.selected_id == UiShell.FAVOURITES_ID: title = UiShell.FAVOURITES_TITLE
 	if shell.buttons.has(shell.selected_id): title = shell.buttons[shell.selected_id].text
 	open_library(shell.selected_id, title, library_folder_path.duplicate(true), library_navigation_states)
 
+func _restore_library() -> void:
+	clear_credit_history()
+	clear_page()
+	var library := _saved_library
+	_saved_library = null
+	library.reparent(page)
+	library.show()
+	shell.heading.text = library.library_name
+	shell.set_status(_library_status)
+	if _sync_library_sort(): library.refresh_sort()
+	library.restore_updates()
+
 func open_library(id: String, title: String, folder_path: Array = [], navigation_states: Dictionary = {}) -> void:
 	if closing: return
+	_discard_library()
 	if id == UiShell.DOWNLOADS_ID:
 		_show_downloads()
 		return
@@ -104,9 +144,11 @@ func open_library(id: String, title: String, folder_path: Array = [], navigation
 	_sync_library_sort()
 	library.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	library.status.connect(func(message: String):
+		if library.get_parent() != page and library != _saved_library and library != browsing_return_page: return
+		_library_status = message
 		if library == browsing_return_page:
 			browsing_return_status = message
-		else:
+		elif library.get_parent() == page:
 			shell.set_status(message))
 	library.loading_changed.connect(func(loading: bool):
 		if library.get_parent() != page: return
@@ -154,10 +196,12 @@ func set_library_results(result: Dictionary) -> void:
 func details(item: Dictionary, season: Dictionary = {}) -> void:
 	if closing: return
 	var person_page: LibraryView
+	var library: LibraryView
 	for child in page.get_children():
 		if child is PersonView:
 			person_page = child
 		elif child is LibraryView:
+			library = child
 			library_navigation_states = child.save_navigation_state()
 	if item.get("Type", "") == "Photo":
 		photo_requested.emit(item)
@@ -165,6 +209,10 @@ func details(item: Dictionary, season: Dictionary = {}) -> void:
 	var detail := await _load_details(item.Id)
 	if detail.is_empty(): return
 	if is_instance_valid(person_page): _remember_credit_page(person_page)
+	if is_instance_valid(library):
+		_saved_library = library
+		library.hide()
+		library.reparent(viewport)
 	clear_page()
 	shell.set_content_loading(true)
 	_add_details(detail, season)
@@ -197,6 +245,7 @@ func _add_details(detail: Dictionary, season: Dictionary, scroll := Vector2i(-1,
 	view.back_requested.connect(_back_from_title)
 	view.person_requested.connect(_show_person.bind(view))
 	page.add_child(view)
+	if view.watched_control: view.watched_control.changed.connect(mark_resume_changed)
 	if not credit_history.is_empty(): view.back_button.text = "Back to person"
 
 func _show_person(person: Dictionary, source: DetailsView) -> void:

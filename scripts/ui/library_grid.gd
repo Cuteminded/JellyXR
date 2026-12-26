@@ -44,6 +44,13 @@ func append_items(page: Array) -> void:
 		cache.store(cache.size(), page.slice(start, start + RELOAD_SIZE), _first, _end)
 	_layout()
 
+func update_title(id: String, user_data: Dictionary) -> void:
+	for index in cache.items:
+		var item := cache.items[index]
+		if item.get("Id") != id: continue
+		item["UserData"] = user_data
+		if _cards.has(index): _cards[index].refresh_progress()
+
 func _layout() -> void:
 	if not is_inside_tree(): return
 	var columns := maxi(1, floori((size.x + GAP) / COLUMN_WIDTH))

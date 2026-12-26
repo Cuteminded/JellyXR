@@ -37,6 +37,11 @@ var navigation_states: Dictionary = {}
 var restore_scroll := -1
 var _saved_grid_top := -1
 var restore_count := 0
+var resume_changed := false
+var _resume_request := 0
+var _resume_heading: Label
+var _resume_row: ScrollContainer
+var _favourites_changed := false
 static var previous_hero_ids: Dictionary = {}
 
 const LOAD_AHEAD_PIXELS := 400.0
@@ -114,8 +119,7 @@ func save_navigation_state() -> Dictionary:
 
 func _restore_location() -> void:
 	var saved: Dictionary = navigation_states.get(parent_id(), {})
-	field.text = saved.get("search", "")
-	refresh(field.text, saved)
+	refresh(saved.get("search", ""), saved)
 
 func _update_path() -> void:
 	if not folder_mode and not collection_mode: return
@@ -126,6 +130,19 @@ func _update_path() -> void:
 	path_label.text = " / ".join(names)
 	path_label.tooltip_text = path_label.text
 	field.placeholder_text = "Search " + folder_name()
+
+func update_title(item: Dictionary) -> void:
+	if grid == null or not item.get("UserData") is Dictionary: return
+	grid.update_title(str(item.Id), item.UserData)
+	if favourites_only and item.UserData.get("IsFavorite", true) == false and str(item.Id) in grid.ids:
+		_favourites_changed = true
+
+func restore_updates() -> void:
+	if _favourites_changed:
+		refresh(search)
+	elif resume_changed and library_id.is_empty() and search.is_empty():
+		resume_changed = false
+		_load_resume(generation)
 
 func refresh_sort() -> void:
 	for saved in navigation_states.values():
@@ -138,6 +155,10 @@ func refresh_sort() -> void:
 
 func refresh(term: String = "", saved: Dictionary = {}) -> void:
 	_update_path()
+	_favourites_changed = false
+	resume_changed = false
+	_resume_row = null
+	_resume_heading = null
 	generation += 1
 	var current := generation
 	busy = true
@@ -147,6 +168,7 @@ func refresh(term: String = "", saved: Dictionary = {}) -> void:
 	restore_count = int(saved.get("count", 0))
 	scroll.scroll_vertical = 0
 	search = term
+	if field.text != term: field.text = term
 	offset = 0
 	grid = null
 	for child in content.get_children():
@@ -160,19 +182,31 @@ func refresh(term: String = "", saved: Dictionary = {}) -> void:
 	await _more(current)
 
 func _load_resume(current: int) -> void:
+	_resume_request += 1
+	var request := _resume_request
 	var resume := await api.resume_items()
-	if current != generation or not resume.ok or resume.data.get("Items", []).is_empty(): return
+	if current != generation or request != _resume_request or not resume.ok: return
 	var top := grid.position.y if grid and scroll.scroll_vertical >= grid.position.y and scroll.scroll_vertical > 0 else -1.0
-	var index := 1 if content.get_child_count() > 0 and content.get_child(0) is LibraryHero else 0
-	var heading := Widgets.label("Continue watching", content, 28)
-	content.move_child(heading, index)
-	var row := _continue_watching(resume.data.Items)
-	content.move_child(row, index + 1)
-	if grid == null and restore_scroll < 0: loading_changed.emit(false)
+	var position_before := scroll.scroll_vertical
+	if _resume_row:
+		for child in [_resume_heading, _resume_row]:
+			content.remove_child(child)
+			child.queue_free()
+		_resume_row = null
+		_resume_heading = null
+	if not resume.data.get("Items", []).is_empty(): _show_resume(resume.data.Items)
 	if top >= 0:
 		await get_tree().process_frame
 		await get_tree().process_frame
-		if current == generation: scroll.scroll_vertical += roundi(grid.position.y - top)
+		if current == generation and request == _resume_request: scroll.scroll_vertical = position_before + roundi(grid.position.y - top)
+
+func _show_resume(items: Array) -> void:
+	var index := 1 if content.get_child_count() > 0 and content.get_child(0) is LibraryHero else 0
+	_resume_heading = Widgets.label("Continue watching", content, 28)
+	content.move_child(_resume_heading, index)
+	_resume_row = _continue_watching(items)
+	content.move_child(_resume_row, index + 1)
+	if grid == null and restore_scroll < 0: loading_changed.emit(false)
 
 func _more(current: int) -> void:
 	if busy or current != generation: return

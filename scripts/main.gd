@@ -266,6 +266,7 @@ func _stop(show_details: bool = true) -> void:
 	else: await _return_to_title(true)
 
 func _finish_playback(reason: StopReason) -> int:
+	if playback.active: navigation.mark_resume_changed()
 	media_generation += 1
 	var generation := media_generation
 	_reset_playback()

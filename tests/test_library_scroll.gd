@@ -5,6 +5,21 @@ class FixtureApi extends JellyfinClient:
 	var fail_next := false
 	var total := 72
 	var catalogs := 0
+	var resume_calls := 0
+	var resume_titles := [{"Id": "1", "Name": "Movie 1", "Type": "Movie"}]
+	var saved_titles := [{"Id": "1", "Name": "Movie 1", "Type": "Movie"}]
+
+	func resume_items() -> Dictionary:
+		resume_calls += 1
+		await get_tree().process_frame
+		return {"ok": true, "data": {"Items": resume_titles}}
+
+	func favourites(_search: String, _offset: int, _restore_order: bool = false) -> Dictionary:
+		return {"ok": true, "data": {"Items": saved_titles, "TotalRecordCount": saved_titles.size()}}
+
+	func set_watched(_id: String, watched: bool) -> Dictionary:
+		resume_titles = []
+		return {"ok": true, "data": {"Played": watched}}
 
 	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, _body: Dictionary = {}) -> Dictionary:
 		var items := []
@@ -105,6 +120,30 @@ func check_random_return(app: Node, api: FixtureApi) -> void:
 	check(api.catalogs == 3 and app.page.get_child(0).grid.ids[0] == "0", "Reopening from the sidebar requests a new shuffle")
 	app.settings.library_sort_by = "SortName"
 
+func check_home_return(app: Node, api: FixtureApi) -> void:
+	app.navigation.open_library("", "Home")
+	await settle()
+	var library: LibraryView = app.page.get_child(0)
+	var grid := library.grid
+	var calls := api.calls.size()
+	await app.navigation.details(api.resume_titles[0])
+	app.page.get_child(0).back_button.pressed.emit()
+	check(api.resume_calls == 1, "Opening details alone does not refetch Continue watching")
+	await app.navigation.details(api.resume_titles[0])
+	app.page.get_child(0).watched_control.button.pressed.emit()
+	app.page.get_child(0).back_button.pressed.emit()
+	await settle()
+	check(library.grid == grid and api.calls.size() == calls, "A watched change keeps Recently Added intact")
+	check(api.resume_calls == 2 and library.content.get_child(1).text == "Recently Added", "A watched change refreshes only the resume row and removes it when empty")
+	app.navigation.open_library(UiShell.FAVOURITES_ID, UiShell.FAVOURITES_TITLE)
+	await settle()
+	await app.navigation.details(api.saved_titles[0])
+	api.saved_titles = []
+	app.page.get_child(0).item.UserData = {"IsFavorite": false}
+	app.page.get_child(0).back_button.pressed.emit()
+	await settle()
+	check(app.page.get_child(0).grid.ids.is_empty(), "A removed favourite disappears when the library returns")
+
 func run_checks() -> void:
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
@@ -126,20 +165,29 @@ func run_checks() -> void:
 	await load_and_scroll(view, 1500)
 	var saved_scroll := view.scroll.scroll_vertical
 	var saved_count := view.offset
+	var saved_grid := view.grid
+	var calls := api.calls.size()
+	var card: MediaCard = saved_grid.get_child(0)
+	var selected := int(card.item.Id)
 	check(saved_scroll == 1500, "The fixture scrolls beyond the first page")
-	await app.navigation.details({"Id": "20", "Type": "Movie"})
+	await app.navigation.details(card.item)
 	check(app.page.get_child(0) is DetailsView, "Selecting a movie opens details")
+	app.page.get_child(0).item.UserData = {"Played": true, "PlayedPercentage": 35}
 	app.shell.content_reveal_delay = 0.4
 	app.page.get_child(0).back_button.pressed.emit()
+	check(app.page.get_child(0) == view and app.shell.main_content.visible, "Returning to the existing library requires no loading screen")
 	await create_timer(0.5).timeout
 	await settle()
 	app.shell.content_reveal_delay = 0.0
 	view = app.page.get_child(0)
 	check(view.search == "movie" and view.field.text == "movie", "Returning from details restores the search and its input")
-	check(view.offset >= saved_count and view.scroll.scroll_vertical == saved_scroll, "Returning from details reloads the saved pages and restores the exact scroll position")
+	check(view.grid == saved_grid and api.calls.size() == calls, "Back does not fetch any of the loaded pages again")
+	check(view.offset == saved_count and view.scroll.scroll_vertical == saved_scroll, "Back keeps the loaded pages and exact scroll position")
+	check(view.grid.cache.items[selected].UserData.Played, "Back updates the cached watched state")
+	check(card.watched_badge.visible and card.progress.value == 35, "The existing card reflects the updated watched badge and progress")
 	await app.navigation.details({"Id": "20", "Type": "Movie"})
 	api.fail_next = true
-	app.navigation.show_library()
+	app.navigation.open_library("movies", "Movies", [], app.navigation.library_navigation_states)
 	await settle()
 	view = app.page.get_child(0)
 	view.content.get_child(0).pressed.emit()
@@ -154,6 +202,7 @@ func run_checks() -> void:
 	view = app.page.get_child(0)
 	check(view.search.is_empty() and view.scroll.scroll_vertical == 0, "Sidebar navigation starts a fresh library visit")
 	await check_random_return(app, api)
+	await check_home_return(app, api)
 	app.shell.set_libraries([{"Id": "folders", "Name": "Videos", "CollectionType": "homevideos"}])
 	app.navigation.open_library("folders", "Videos")
 	await settle()
