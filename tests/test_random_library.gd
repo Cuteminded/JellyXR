@@ -4,14 +4,15 @@ class FixtureApi extends JellyfinClient:
 	signal resume_catalog
 	var pause_next := false
 	var catalogs := 0
+	var library_size := 52
 	var missing := []
 	var pages := []
 
-	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, _body: Dictionary = {}) -> Dictionary:
+	func _request_bytes(path: String, _method: HTTPClient.Method, _body: Dictionary) -> Dictionary:
 		var items := []
 		if "SortBy=Random" in path:
 			catalogs += 1
-			for index in range(52): items.append({"Id": str(index)})
+			for index in range(library_size): items.append({"Id": str(index)})
 			if pause_next:
 				pause_next = false
 				items.reverse()
@@ -21,16 +22,18 @@ class FixtureApi extends JellyfinClient:
 			pages.append(ids[0])
 			for id in ids:
 				if int(id) not in missing: items.push_front({"Id": id})
-		return {"ok": true, "data": {"Items": items, "TotalRecordCount": items.size()}}
+		return {"ok": true, "data": JSON.stringify({"Items": items, "TotalRecordCount": items.size()}).to_utf8_buffer()}
 
 func _initialize() -> void:
 	run_checks.call_deferred()
 
 func run_checks() -> void:
 	var api := FixtureApi.new()
+	root.add_child(api)
 	api.library_sort_by = "Random"
 	await check_missing_items(api)
 	await check_cache(api)
+	await check_large_catalog(api)
 	api.free()
 	print("Random library checks: PASS")
 	quit()
@@ -65,3 +68,18 @@ func check_cache(api: FixtureApi) -> void:
 	assert(last.data.Items.front().Id == "50", "A late response cannot replace a newer shuffle")
 	await api.library("0", 25)
 	assert(api.catalogs == before + 2, "The least recently used snapshot was evicted")
+
+func check_large_catalog(api: FixtureApi) -> void:
+	api.random_cache_limit = 1024
+	api.library_size = 10000
+	var first := await api.library("large")
+	var count := api.catalogs
+	var last := await api.library("large", 9975)
+	assert(first.data.TotalRecordCount == 10000 and last.data.Items.back().Id == "9999")
+	assert(api.catalogs == count and api.random_library_ids.size() == 1, "The current shuffle survives the cache budget")
+	assert(api.random_library_ids.values()[0].ids is PackedStringArray)
+	api.library_size = 52
+	await api.library("small")
+	assert(api.random_library_ids.size() == 1, "A new search releases an oversized catalog")
+	api.token = "new session"
+	assert(api.random_library_ids.is_empty(), "A different session cannot reuse the previous shuffle")

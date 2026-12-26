@@ -9,7 +9,7 @@ class FixtureSettings extends JellyXRSettings:
 
 class FixtureApi extends JellyfinClient:
 	var requests: Array[String] = []
-	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, _body: Dictionary = {}) -> Dictionary:
+	func _request_bytes(path: String, _method: HTTPClient.Method, _body: Dictionary) -> Dictionary:
 		requests.append(path)
 		var values := {}
 		for pair in path.split("?")[1].split("&"):
@@ -21,7 +21,7 @@ class FixtureApi extends JellyfinClient:
 				items.push_front({"Id": id, "Name": "Movie " + id})
 		elif values.get("SortBy") == "Random":
 			for index in range(52): items.append({"Id": str(51 - index)})
-		return {"ok": true, "data": {"Items": items, "TotalRecordCount": 52}}
+		return {"ok": true, "data": JSON.stringify({"Items": items, "TotalRecordCount": 52}).to_utf8_buffer()}
 
 var failures := 0
 

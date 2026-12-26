@@ -21,7 +21,7 @@ class FixtureApi extends JellyfinClient:
 		resume_titles = []
 		return {"ok": true, "data": {"Played": watched}}
 
-	func request(path: String, _method: HTTPClient.Method = HTTPClient.METHOD_GET, _body: Dictionary = {}) -> Dictionary:
+	func _request_bytes(path: String, _method: HTTPClient.Method, _body: Dictionary) -> Dictionary:
 		var items := []
 		if "SortBy=Random" in path:
 			catalogs += 1
@@ -30,7 +30,7 @@ class FixtureApi extends JellyfinClient:
 		else:
 			for id in path.get_slice("Ids=", 1).get_slice("&", 0).uri_decode().split(","):
 				items.append({"Id": id, "Name": "Movie " + id, "Type": "Movie"})
-		return {"ok": true, "data": {"Items": items}}
+		return {"ok": true, "data": JSON.stringify({"Items": items}).to_utf8_buffer()}
 
 	func library(term: String = "", start: int = 0, parent: String = "", restore_order: bool = false) -> Dictionary:
 		if library_sort_by == "Random": return await super.library(term, start, parent, restore_order)

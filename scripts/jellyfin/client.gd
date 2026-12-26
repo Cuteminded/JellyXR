@@ -2,8 +2,10 @@ class_name JellyfinClient
 extends Node
 
 const HeadsetName = preload("res://scripts/vr/headset_name.gd")
+const Worker = preload("res://scripts/core/worker.gd")
 const COLLECTION_MEMBER_TYPES := ["BoxSet", "Movie", "Series", "Episode", "Video", "MusicVideo", "Photo"]
 const MAX_RANDOM_SNAPSHOTS := 8
+const RANDOM_CACHE_BYTES := 16 * 1024 * 1024
 
 var server := "":
 	set(value):
@@ -22,6 +24,7 @@ var device_id := ""
 var library_sort_by := "SortName"
 var library_sort_order := "Ascending"
 var random_library_ids: Dictionary = {}
+var random_cache_limit := RANDOM_CACHE_BYTES
 var _artwork: ArtworkLoader
 
 func artwork_loader() -> ArtworkLoader:
@@ -63,6 +66,11 @@ static func normalize_server_address(address: String) -> String:
 	return "" if authority.is_empty() or authority.begins_with(":") else clean
 
 func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, body: Dictionary = {}) -> Dictionary:
+	var response := await _request_bytes(path, method, body)
+	if not response.ok: return response
+	return _parse_json(response.data)
+
+func _request_bytes(path: String, method: HTTPClient.Method, body: Dictionary) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 20.0
 	add_child(http)
@@ -81,7 +89,10 @@ func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, bo
 		if code == 401: message = "Your session has expired, or your username or password is incorrect."
 		if code == 403: message = "This account does not have permission for this action."
 		return {"ok": false, "error": message, "status": code}
-	var raw: String = response[3].get_string_from_utf8()
+	return {"ok": true, "data": response[3]}
+
+static func _parse_json(bytes: PackedByteArray) -> Dictionary:
+	var raw := bytes.get_string_from_utf8()
 	if raw.is_empty(): return {"ok": true, "data": {}}
 	var parser := JSON.new()
 	if parser.parse(raw) != OK:
@@ -199,29 +210,53 @@ func _collection_members(search: String, offset: int, collection_id: String) -> 
 	return {"ok": true, "data": {"Items": matches, "TotalRecordCount": total, "NextStartIndex": offset}}
 
 func _random_library(values: Dictionary, offset: int, restore_order: bool) -> Dictionary:
-	var key := JSON.stringify([server, user_id, values.get("ParentId", ""), values.get("SearchTerm", ""), values.get("Recursive", ""), values.get("IncludeItemTypes", "")])
-	var ids := _random_snapshot(key, offset == 0 and not restore_order)
-	if ids.is_empty():
-		var catalog := values.duplicate()
-		for field in ["Limit", "StartIndex", "Fields"]: catalog.erase(field)
-		catalog["EnableImages"] = "false"
-		catalog["EnableUserData"] = "false"
-		var snapshot := await request("/Items" + query(catalog))
-		if not snapshot.ok: return snapshot
-		for item in snapshot.data.get("Items", []): ids.append(str(item.Id))
-	return await _random_page(values, ids, offset)
-
-func _random_snapshot(key: String, reshuffle: bool) -> Array:
-	var ids: Array = random_library_ids.get(key, [])
-	# Each refresh owns its array so late responses cannot overwrite a newer snapshot.
-	if reshuffle or ids.is_empty(): ids = []
+	var catalog := values.duplicate()
+	for field in ["Limit", "StartIndex", "Fields", "SortOrder"]: catalog.erase(field)
+	catalog["EnableImages"] = "false"
+	catalog["EnableUserData"] = "false"
+	catalog["EnableTotalRecordCount"] = "false"
+	var key := query(catalog)
+	var snapshot: Dictionary = random_library_ids.get(key, {})
+	if offset == 0 and not restore_order: snapshot = {}
 	random_library_ids.erase(key)
-	random_library_ids[key] = ids
-	if random_library_ids.size() > MAX_RANDOM_SNAPSHOTS:
-		random_library_ids.erase(random_library_ids.keys().front())
-	return ids
+	random_library_ids[key] = snapshot
+	if not snapshot.has("ids"):
+		_trim_random_cache()
+		var response := await _request_bytes("/Items" + key, HTTPClient.METHOD_GET, {})
+		if not response.ok: return response
+		if not is_same(random_library_ids.get(key), snapshot):
+			return {"ok": false, "error": "The library changed while loading."}
+		var parsed: Dictionary = await Worker.run(get_tree(), _parse_catalog.bind(response.data))
+		if not is_same(random_library_ids.get(key), snapshot):
+			return {"ok": false, "error": "The library changed while loading."}
+		if not parsed.ok: return parsed
+		snapshot.merge(parsed)
+		_trim_random_cache()
+	return await _random_page(values, snapshot.ids, offset)
 
-func _random_page(values: Dictionary, ids: Array, offset: int) -> Dictionary:
+static func _parse_catalog(data: PackedByteArray) -> Dictionary:
+	var parsed := _parse_json(data)
+	if not parsed.ok: return parsed
+	if not parsed.data is Dictionary or not parsed.data.get("Items") is Array:
+		return {"ok": false, "error": "Could not load the random library order."}
+	var ids := PackedStringArray()
+	var bytes := 0
+	for item in parsed.data.Items:
+		if not item is Dictionary or not item.get("Id") is String or item.Id.is_empty(): continue
+		ids.append(item.Id)
+		bytes += 8 + 4 * item.Id.length()
+	return {"ok": true, "ids": ids, "bytes": bytes}
+
+func _trim_random_cache() -> void:
+	var bytes := 0
+	for snapshot in random_library_ids.values(): bytes += snapshot.get("bytes", 0)
+	# Keep the current shuffle even if that library alone exceeds the budget.
+	while random_library_ids.size() > 1 and (bytes > random_cache_limit or random_library_ids.size() > MAX_RANDOM_SNAPSHOTS):
+		var oldest: String = random_library_ids.keys().front()
+		bytes -= random_library_ids[oldest].get("bytes", 0)
+		random_library_ids.erase(oldest)
+
+func _random_page(values: Dictionary, ids: PackedStringArray, offset: int) -> Dictionary:
 	var page_values := values.duplicate()
 	for field in ["SortBy", "SortOrder", "StartIndex"]: page_values.erase(field)
 	var items := []
@@ -231,7 +266,7 @@ func _random_page(values: Dictionary, ids: Array, offset: int) -> Dictionary:
 		var result := await request("/Items" + query(page_values))
 		if not result.ok: return result
 		offset += page_ids.size()
-		items = _ordered_items(result.data.get("Items", []), page_ids)
+		items = _ordered_items(result.data.get("Items", []), Array(page_ids))
 	return {"ok": true, "data": {"Items": items, "TotalRecordCount": ids.size(), "NextStartIndex": offset}}
 
 func library_items_by_id(ids: Array) -> Dictionary:
