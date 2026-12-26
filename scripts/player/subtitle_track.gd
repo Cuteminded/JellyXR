@@ -2,7 +2,17 @@ class_name SubtitleTrack
 extends Node
 
 signal changed
-var cues: Array[Dictionary] = []
+
+const Worker = preload("res://scripts/core/worker.gd")
+
+var cues: Array[Dictionary] = []:
+	set(value):
+		cues = value
+		_cached_until = _cached_from
+		_cached_text = ""
+var _cached_from := 0
+var _cached_until := 0
+var _cached_text := ""
 var index := -1
 var delay_ms := 0
 var message := ""
@@ -19,7 +29,7 @@ func clear() -> void:
 		request.cancel_request()
 		request.queue_free()
 	request = null
-	cues.clear()
+	cues = []
 	index = -1
 	message = ""
 	load_failed = false
@@ -50,7 +60,9 @@ func select(api: JellyfinClient, item_id: String, source_id: String, selected: i
 	if response[0] != HTTPRequest.RESULT_SUCCESS or int(response[1]) != 200:
 		_fail("Could not load subtitles.")
 		return
-	cues = parse(response[3].get_string_from_utf8())
+	var parsed: Array[Dictionary] = await Worker.run(get_tree(), _parse_bytes.bind(response[3]))
+	if current != generation: return
+	cues = parsed
 	if cues.is_empty():
 		_fail("No readable subtitle cues were returned.")
 		return
@@ -70,6 +82,9 @@ static func timestamp(value: String) -> int:
 		if not part.is_valid_float(): return -1
 		seconds = seconds * 60.0 + float(part)
 	return roundi(seconds * 1000.0)
+
+static func _parse_bytes(data: PackedByteArray) -> Array[Dictionary]:
+	return parse(data.get_string_from_utf8())
 
 static func parse(document: String) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -96,16 +111,23 @@ static func parse(document: String) -> Array[Dictionary]:
 	return result
 
 func text_at(position_ms: int) -> String:
+	if cues.is_empty(): return ""
 	var time := position_ms - delay_ms
+	if time >= _cached_from and time < _cached_until: return _cached_text
 	var low := 0
 	var high := cues.size()
 	while low < high:
 		var middle := (low + high) / 2
 		if int(cues[middle].start) <= time: low = middle + 1
 		else: high = middle
+	_cached_from = time
+	_cached_until = cues[low].start if low < cues.size() else 0x7fffffffffffffff
 	var active := PackedStringArray()
 	var cursor := low - 1
 	while cursor >= 0 and int(cues[cursor].latest_end) > time:
-		if int(cues[cursor].end) > time: active.insert(0, cues[cursor].text)
+		if int(cues[cursor].end) > time:
+			_cached_until = mini(_cached_until, cues[cursor].end)
+			active.insert(0, cues[cursor].text)
 		cursor -= 1
-	return "\n".join(active)
+	_cached_text = "\n".join(active)
+	return _cached_text

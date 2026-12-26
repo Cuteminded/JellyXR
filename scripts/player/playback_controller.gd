@@ -172,7 +172,7 @@ func buffered_position_ms() -> int:
 	return buffered + reporting.offset_ms() if buffered >= 0 else -1
 
 func subtitle_text() -> String:
-	return subtitles.text_at(position_ms()) if ready else ""
+	return subtitles.text_at(position_ms()) if ready and not subtitles.cues.is_empty() else ""
 
 func duration_ms() -> int:
 	var ticks := int(session.source.get("RunTimeTicks", 0))

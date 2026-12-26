@@ -295,6 +295,7 @@ func check_subtitle_status(app: Node, choices: PlayerTracksMenu) -> void:
 	check(track.index == 3 and track.request != null and not choices.retry_button.visible, "Retry reloads the same subtitle track and hides the action")
 	app.player_overlay.show_menu("audio")
 	track.request.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), "WEBVTT\n".to_utf8_buffer())
+	await track.changed
 	check(not choices.subtitle_status.is_visible_in_tree(), "Subtitle failures stay out of the audio menu")
 	app.player_overlay.show_menu("subtitles")
 	check(choices.subtitle_status.text == "No readable subtitle cues were returned." and choices.retry_button.visible, "Reopening the menu shows a retry action for unreadable cues")
@@ -303,10 +304,16 @@ func check_subtitle_status(app: Node, choices: PlayerTracksMenu) -> void:
 	choices.buttons[7].pressed.emit()
 	previous.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 500, PackedStringArray(), PackedByteArray())
 	check(choices.buttons[7].button_pressed and choices.subtitle_status.text == "Loading subtitles...", "A cancelled request cannot overwrite the next track's status")
+	var old_cues := "00:01.000 --> 00:04.000\nOld\n\n".repeat(2000)
+	track.request.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), old_cues.to_utf8_buffer())
+	choices.buttons[8].pressed.emit()
+	check(track.index == 8 and track.cues.is_empty(), "A new track can be selected while a large subtitle file is parsing")
 	track.request.request_completed.emit(HTTPRequest.RESULT_SUCCESS, 200, PackedStringArray(), "WEBVTT\n\n00:01.000 --> 00:04.000\nHello".to_utf8_buffer())
+	await track.changed
 	await process_frame
 	await process_frame
-	check(choices.buttons[7].button_pressed and not choices.status_row.visible, "Loaded subtitles show only the selected track")
+	check(choices.buttons[8].button_pressed and not choices.status_row.visible, "Loaded subtitles show only the selected track")
+	check(track.text_at(1200) == "Hello" and track.text_at(1300) == "Hello", "The current cue is reused between boundaries")
 	check(choices.scroll.size.y == choices.maximum_height, "The track list reclaims the status row after loading")
 	choices.buttons[-1].pressed.emit()
 	check(choices.buttons[-1].button_pressed and not choices.status_row.visible, "Selecting Off leaves no extra subtitle message")

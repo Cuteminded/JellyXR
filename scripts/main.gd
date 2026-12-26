@@ -322,7 +322,8 @@ func _process(delta: float) -> void:
 	display.update_follow()
 	if not playback.active: return
 	_update_loading()
-	subtitle_overlay.text = playback.subtitle_text()
+	var subtitle := playback.subtitle_text()
+	if subtitle_overlay.text != subtitle: subtitle_overlay.text = subtitle
 	playback.update(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
