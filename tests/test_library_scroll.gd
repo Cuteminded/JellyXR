@@ -172,6 +172,7 @@ func run_checks() -> void:
 	check(saved_scroll == 1500, "The fixture scrolls beyond the first page")
 	await app.navigation.details(card.item)
 	check(app.page.get_child(0) is DetailsView, "Selecting a movie opens details")
+	check(app.page.get_child(0).artwork == view.artwork, "Library and details share the same session artwork loader")
 	app.page.get_child(0).item.UserData = {"Played": true, "PlayedPercentage": 35}
 	app.shell.content_reveal_delay = 0.4
 	app.page.get_child(0).back_button.pressed.emit()

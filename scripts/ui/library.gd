@@ -48,9 +48,7 @@ const LOAD_AHEAD_PIXELS := 400.0
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 18)
-	artwork = ArtworkLoader.new()
-	artwork.api = api
-	add_child(artwork)
+	if artwork == null: artwork = api.artwork_loader()
 	if folder_mode or collection_mode:
 		folder_navigation = HBoxContainer.new()
 		folder_navigation.add_theme_constant_override("separation", 18)

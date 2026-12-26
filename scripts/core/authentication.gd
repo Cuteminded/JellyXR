@@ -191,6 +191,5 @@ func sign_out() -> void:
 	api.token = ""
 	api.user_id = ""
 	api.user_name = ""
-	api.random_library_ids.clear()
 	_clear_saved_session()
 	show_login()

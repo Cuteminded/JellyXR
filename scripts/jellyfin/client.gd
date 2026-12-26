@@ -5,14 +5,35 @@ const HeadsetName = preload("res://scripts/vr/headset_name.gd")
 const COLLECTION_MEMBER_TYPES := ["BoxSet", "Movie", "Series", "Episode", "Video", "MusicVideo", "Photo"]
 const MAX_RANDOM_SNAPSHOTS := 8
 
-var server := ""
-var token := ""
-var user_id := ""
+var server := "":
+	set(value):
+		if value != server: _clear_session_cache()
+		server = value
+var token := "":
+	set(value):
+		if value != token: _clear_session_cache()
+		token = value
+var user_id := "":
+	set(value):
+		if value != user_id: _clear_session_cache()
+		user_id = value
 var user_name := ""
 var device_id := ""
 var library_sort_by := "SortName"
 var library_sort_order := "Ascending"
 var random_library_ids: Dictionary = {}
+var _artwork: ArtworkLoader
+
+func artwork_loader() -> ArtworkLoader:
+	if not is_instance_valid(_artwork):
+		_artwork = ArtworkLoader.new()
+		_artwork.api = self
+		add_child(_artwork)
+	return _artwork
+
+func _clear_session_cache() -> void:
+	random_library_ids.clear()
+	if is_instance_valid(_artwork): _artwork.reset()
 
 func authorization() -> String:
 	var name := headset_name().replace("\\", "\\\\").replace('"', '\\"').replace("\r", " ").replace("\n", " ")

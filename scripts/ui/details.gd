@@ -37,10 +37,7 @@ var extras_view: VBoxContainer
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 18)
-	if artwork == null:
-		artwork = ArtworkLoader.new()
-		artwork.api = api
-		add_child(artwork)
+	if artwork == null: artwork = api.artwork_loader()
 	var navigation := HBoxContainer.new()
 	navigation.add_theme_constant_override("separation", 12)
 	add_child(navigation)

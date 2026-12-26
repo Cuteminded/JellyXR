@@ -2,6 +2,7 @@ class_name ArtworkLoader
 extends Node
 
 const ImageDecoder = preload("res://scripts/ui/image_decoder.gd")
+const CACHE_BYTES := 32 * 1024 * 1024
 
 var api: JellyfinClient
 var queue: Array[String] = []
@@ -9,7 +10,24 @@ var _urls: Dictionary[int, String] = {}
 var _targets: Dictionary[String, Dictionary] = {}
 var active := 0
 var cache: Dictionary = {}
-var order: Array[String] = []
+var cache_limit := CACHE_BYTES
+var _sizes: Dictionary[String, int] = {}
+var _bytes := 0
+var _generation := 0
+
+func reset() -> void:
+	_generation += 1
+	for child in get_children():
+		if child is HTTPRequest:
+			child.cancel_request()
+			child.queue_free()
+	queue.clear()
+	_urls.clear()
+	_targets.clear()
+	active = 0
+	cache.clear()
+	_sizes.clear()
+	_bytes = 0
 
 func clear(target: TextureRect) -> void:
 	var id := target.get_instance_id()
@@ -50,6 +68,10 @@ func _fetch_url(target: TextureRect, url: String) -> void:
 	if _urls.has(id): clear(target)
 	if cache.has(url):
 		target.texture = cache[url]
+		if _sizes.has(url):
+			var bytes := _sizes[url]
+			_sizes.erase(url)
+			_sizes[url] = bytes
 		return
 	_urls[id] = url
 	if not _targets.has(url):
@@ -77,20 +99,22 @@ func _has_live_targets(url: String) -> bool:
 	return not targets.is_empty()
 
 func _load(url: String) -> void:
+	var current := _generation
 	var request := HTTPRequest.new()
 	request.timeout = 12
 	add_child(request)
 	var response: Array = []
 	if request.request(url, ["Authorization: " + api.authorization()]) == OK:
 		response = await request.request_completed
+	if current != _generation: return
 	request.queue_free()
 	if response.is_empty() or response[0] != HTTPRequest.RESULT_SUCCESS or response[1] != 200 or not _has_live_targets(url):
-		_finish(null, url)
+		_finish(null, url, current)
 		return
-	ImageDecoder.decode(get_tree(), response[3], _finish.bind(url))
+	ImageDecoder.decode(get_tree(), response[3], _finish.bind(url, current))
 
-func _finish(image: Image, url: String) -> void:
-	if not is_inside_tree() or is_queued_for_deletion(): return
+func _finish(image: Image, url: String, current: int) -> void:
+	if current != _generation or not is_inside_tree() or is_queued_for_deletion(): return
 	var texture: ImageTexture
 	var targets := _targets[url]
 	for id in targets.keys():
@@ -106,7 +130,14 @@ func _finish(image: Image, url: String) -> void:
 
 func _cache_texture(url: String, image: Image) -> ImageTexture:
 	var texture := ImageTexture.create_from_image(image)
+	var bytes := image.get_data_size()
+	if bytes > cache_limit: return texture
+	while _bytes + bytes > cache_limit:
+		var oldest: String = _sizes.keys().front()
+		_bytes -= _sizes[oldest]
+		_sizes.erase(oldest)
+		cache.erase(oldest)
 	cache[url] = texture
-	order.append(url)
-	if order.size() > 48: cache.erase(order.pop_front())
+	_sizes[url] = bytes
+	_bytes += bytes
 	return texture

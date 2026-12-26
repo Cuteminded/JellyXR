@@ -56,9 +56,7 @@ func run_checks() -> void:
 	check(last_request.begins_with("POST /jellyfin/Users/AuthenticateByName "), "Login preserves the server base path")
 	var body: Dictionary = JSON.parse_string(last_request.split("\r\n\r\n", true, 1)[1])
 	check(body.Username == 'a"b' and body.Pw == "test-only-password", "Credentials are JSON encoded")
-	var artwork := ArtworkLoader.new()
-	artwork.api = api
-	root.add_child(artwork)
+	var artwork := api.artwork_loader()
 	var avatar := TextureRect.new()
 	root.add_child(avatar)
 	var photo := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
@@ -72,8 +70,8 @@ func run_checks() -> void:
 	await check_shared_artwork(artwork, avatar.texture)
 	await check_abandoned_decode(artwork)
 	await check_recycled_artwork(artwork)
+	await check_artwork_cache(api)
 	image_payload.clear()
-	artwork.queue_free()
 	avatar.queue_free()
 	payload = '{"Items":[],"TotalRecordCount":0}'
 	queued_payloads = [payload, '{"Items":[{"Id":"first","SeasonId":"season-one","UserData":{"Played":true}}]}']
@@ -238,6 +236,33 @@ func check_shared_artwork(artwork: ArtworkLoader, avatar: Texture2D) -> void:
 	await wait_for_artwork(artwork)
 	check(first.texture != null and first.texture == second.texture and request_count == before + 3, "A failed URL can be retried once for both targets")
 	for target in [first, second, late, recycled]: target.free()
+
+func check_artwork_cache(api: JellyfinClient) -> void:
+	var artwork := api.artwork_loader()
+	artwork.reset()
+	var small := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	artwork.cache_limit = 2 * small.get_data_size()
+	var first := artwork._cache_texture("first", small)
+	artwork._cache_texture("second", small)
+	var target := TextureRect.new()
+	root.add_child(target)
+	api.artwork_loader()._fetch_url(target, "first")
+	artwork._cache_texture("third", small)
+	check(target.texture == first and artwork.cache.has("first") and not artwork.cache.has("second"), "A cache hit protects the most recently viewed image")
+	var large := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
+	check(artwork._cache_texture("large", large) != null and not artwork.cache.has("large"), "Oversized images display without displacing the cache")
+	artwork.clear(target)
+	image_payload = small.save_png_to_buffer()
+	artwork.fetch_profile(target)
+	var request: HTTPRequest = artwork.get_child(-1)
+	await request.request_completed
+	api.token = "other-token"
+	await process_frame
+	await process_frame
+	check(target.texture == null and artwork.active == 0 and artwork.cache.is_empty(), "A session change discards in-flight decodes and cached images")
+	api.token = "fixture-token"
+	artwork.cache_limit = artwork.CACHE_BYTES
+	target.queue_free()
 
 func check_abandoned_decode(artwork: ArtworkLoader) -> void:
 	var item := {"Id": "abandoned", "ImageTags": {"Primary": "old"}}

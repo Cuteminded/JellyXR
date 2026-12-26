@@ -293,9 +293,7 @@ func _build_account(parent: VBoxContainer) -> void:
 
 func _load_account_photo() -> void:
 	if api == null or profile_artwork != null: return
-	profile_artwork = ArtworkLoader.new()
-	profile_artwork.api = api
-	add_child(profile_artwork)
+	profile_artwork = api.artwork_loader()
 	profile_artwork.fetch_profile(profile_icon)
 
 func _build_info(parent: VBoxContainer) -> void:
