@@ -6,7 +6,7 @@ const GenericController := preload("res://scripts/vr/generic_controller.gd")
 
 var hand: StringName
 var native_models: Array[Node3D] = []
-var fallback: Node3D
+var fallback: GenericController
 var fallback_profile := ""
 
 func _init(tracker_name: StringName) -> void:
@@ -52,6 +52,4 @@ func _process(_delta: float) -> void:
 		add_child(fallback)
 		model_added.emit(fallback)
 	fallback.show()
-	var offset := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(38 if use_aim else -20)), Vector3.ZERO)
-	if use_aim: offset.origin = offset.basis * Vector3(0, 0.03, 0.09)
-	fallback.transform = pose.get_adjusted_transform() * offset
+	fallback.apply_pose(pose.get_adjusted_transform(), use_aim)

@@ -12,6 +12,7 @@ func run_checks() -> void:
 	var world: ViewingWorld = app.world
 	check_controller_materials(world)
 	check_generic_controller(world)
+	check_fallback_alignment(world)
 	var menu := world.viewport
 	var controls := world.player_overlay.viewport
 	assert(menu.get_parent() is SubViewportContainer and not world.panel.visible, "Desktop uses a separate menu container")
@@ -87,13 +88,13 @@ func check_generic_controller(world: ViewingWorld) -> void:
 	assert(visual.fallback == null, "A missing hand never creates a generic controller")
 	var tracker := XRControllerTracker.new()
 	tracker.name = &"left_hand"
-	tracker.profile = "/interaction_profiles/oculus/touch_controller"
+	tracker.profile = "/interaction_profiles/khr/generic_controller"
 	XRServer.add_tracker(tracker)
 	var grip := Transform3D(Basis.IDENTITY, Vector3(0.15, 1, -0.5))
 	tracker.set_pose(&"grip", grip, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
 	visual._process(0)
 	var fallback := visual.fallback
-	assert(fallback.visible and fallback.position.is_equal_approx(grip.origin), "The generic model follows the grip pose")
+	assert(fallback.visible and fallback.position.is_equal_approx(grip * Vector3(0, -0.012, -0.013)), "The generic model follows the grip pivot")
 	var part := fallback.find_child("button_x", true, false) as MeshInstance3D
 	assert(part.get_active_material(0).use_z_clip_scale, "Generic models share the menu depth range")
 	var native := Node3D.new()
@@ -120,6 +121,38 @@ func check_generic_controller(world: ViewingWorld) -> void:
 	assert(not fallback.visible, "Bare hands do not show controller models")
 	XRServer.remove_tracker(tracker)
 	visual.free()
+
+func check_fallback_alignment(world: ViewingWorld) -> void:
+	var grip := Transform3D(Basis.from_euler(Vector3(0.6, -0.4, 0.3)), Vector3(0.15, 1, -0.5))
+	var aim := grip * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(58)), Vector3(0, -0.032, 0.089)).inverse()
+	for hand in [&"left_hand", &"right_hand"]:
+		var visual := ViewingWorld.ControllerVisual.new(hand)
+		world.camera.get_parent().add_child(visual)
+		var tracker := XRControllerTracker.new()
+		tracker.name = hand
+		tracker.profile = "/interaction_profiles/oculus/touch_controller"
+		XRServer.add_tracker(tracker)
+		tracker.set_pose(&"grip", grip, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+		tracker.set_pose(&"aim", aim, Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+		visual._process(0)
+		var model := visual.fallback
+		var tracked := model.transform
+		var local := grip.inverse() * tracked
+		var side := 1 if hand == &"left_hand" else -1
+		var plate := local * (model.get_node("Faceplate") as Node3D).position
+		var stick := local * (model.get_node("thumbstick") as Node3D).position
+		assert(plate.distance_to(Vector3(0.001 * side, -0.024, -0.052)) < 0.002, "Faceplate follows the rotated grip")
+		assert(stick.distance_to(Vector3(-0.014 * side, -0.025, -0.061)) < 0.002, "Thumbsticks mirror across the two grips")
+		for profile in ["/interaction_profiles/khr/generic_controller", ControllerBindings.STEAM_FRAME_PROFILE]:
+			tracker.profile = profile
+			visual._process(0)
+			assert(visual.fallback.transform.is_equal_approx(tracked), "Changing button layouts preserves the grip alignment")
+		tracker.invalidate_pose(&"grip")
+		visual._process(0)
+		assert(visual.fallback.position.distance_to(tracked.origin) < 0.001, "Aim-only tracking preserves the pivot")
+		assert(visual.fallback.basis.is_equal_approx(tracked.basis), "Aim-only tracking preserves the tilt")
+		XRServer.remove_tracker(tracker)
+		visual.free()
 
 func check_controller_materials(world: ViewingWorld) -> void:
 	var model := Node3D.new()
