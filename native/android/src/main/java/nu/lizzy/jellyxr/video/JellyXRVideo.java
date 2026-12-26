@@ -223,8 +223,14 @@ public final class JellyXRVideo extends GodotPlugin {
     }
 
     @UsedByGodot public void stop_video() {
-        generation.incrementAndGet();
-        main.post(this::releasePlayer);
+        int stopping = generation.incrementAndGet();
+        main.post(() -> {
+            if (stopping != generation.get()) return;
+            releasePlayer();
+            runOnRenderThread(() -> {
+                if (stopping == generation.get()) releaseSurface();
+            });
+        });
     }
 
     private void releasePlayer() {
