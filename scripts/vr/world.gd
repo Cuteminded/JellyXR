@@ -10,10 +10,12 @@ signal screen_move_started
 
 const ScreenLighting := preload("res://scripts/vr/screen_lighting.gd")
 const ControllerVisual := preload("res://scripts/vr/controller_visual.gd")
+const MENU_SIZE := Vector2i(1536, 960)
 
 var settings: JellyXRSettings
 var camera: Camera3D
 var viewport: SubViewport
+var desktop_blank: SubViewport
 var panel: MeshInstance3D
 var screen: MeshInstance3D
 var panorama: MeshInstance3D
@@ -51,6 +53,7 @@ func setup() -> void:
 	add_child(origin)
 	if immersive:
 		get_viewport().use_xr = true
+		apply_desktop_preview()
 		var foveation_level: int = ProjectSettings.get_setting_with_override("xr/openxr/foveation_level")
 		if foveation_level > 0 and RenderingServer.get_rendering_device() != null:
 			get_viewport().vrs_mode = Viewport.VRS_XR
@@ -63,7 +66,7 @@ func setup() -> void:
 		camera.position.y = 1.6
 		origin.add_child(camera)
 	viewport = SubViewport.new()
-	viewport.size = Vector2i(1536, 960)
+	viewport.size = MENU_SIZE
 	viewport.transparent_bg = true
 	viewport.gui_disable_input = false
 	add_child(viewport)
@@ -127,6 +130,25 @@ func setup() -> void:
 		container.stretch = true
 		overlay.add_child(container)
 		viewport.reparent(container)
+
+func apply_desktop_preview() -> void:
+	var window := get_window()
+	if not OS.has_feature("pc") or not window.use_xr: return
+	var rect := Rect2(Vector2.ZERO, window.size)
+	if settings.desktop_preview:
+		if desktop_blank == null: return
+		desktop_blank.queue_free()
+		desktop_blank = null
+		RenderingServer.viewport_attach_to_screen(window.get_viewport_rid(), rect, window.get_window_id())
+	elif desktop_blank == null:
+		RenderingServer.viewport_attach_to_screen(window.get_viewport_rid(), Rect2(), DisplayServer.INVALID_WINDOW_ID)
+		# Clear the last mirrored frame once without interrupting headset rendering.
+		desktop_blank = SubViewport.new()
+		desktop_blank.size = Vector2i(2, 2)
+		desktop_blank.disable_3d = true
+		desktop_blank.render_target_update_mode = SubViewport.UPDATE_ONCE
+		add_child(desktop_blank)
+		RenderingServer.viewport_attach_to_screen(desktop_blank.get_viewport_rid(), rect, window.get_window_id())
 
 func _bind_menu_viewport() -> void:
 	panel.visibility_changed.connect(_update_menu_viewport)

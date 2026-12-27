@@ -39,6 +39,7 @@ func configure_settings(view: SettingsView) -> void:
 	view.screen_offset_changed.connect(_adjust_screen_offset)
 	view.screen_reset.connect(func(): resize(); position_screen())
 	view.screen_follow_changed.connect(update_follow)
+	view.desktop_preview_changed.connect(world.apply_desktop_preview)
 	view.subtitle_appearance_changed.connect(_refresh_subtitles)
 	view.environment_changed.connect(change_environment)
 	world.screen_move_started.connect(view.disable_screen_follow)

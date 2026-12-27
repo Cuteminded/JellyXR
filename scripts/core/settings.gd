@@ -37,6 +37,7 @@ var environment := "Void"
 var room_lighting := 100.0
 var screen_lighting := 0.0
 var follow_screen := false
+var desktop_preview := true
 var server := ""
 var device_id := ""
 var library_sort_by := "SortName"
@@ -75,6 +76,7 @@ func load_settings(path: String = PATH) -> void:
 	if environment not in ENVIRONMENTS: environment = "Void"
 	room_lighting = clampf(config.get_value("screen", "room_lighting", 100.0), 0.0, 100.0)
 	screen_lighting = clampf(config.get_value("screen", "screen_lighting", 0.0), 0.0, 100.0)
+	desktop_preview = config.get_value("app", "desktop_preview", true) == true
 	server = config.get_value("connection", "server", "")
 	device_id = config.get_value("connection", "device_id", "")
 	library_sort_by = str(config.get_value("library", "sort_by", "SortName"))
@@ -150,6 +152,7 @@ func save(path: String = PATH) -> Error:
 	config.set_value("screen", "room_lighting", room_lighting)
 	config.set_value("screen", "screen_lighting", screen_lighting)
 	config.set_value("screen", "follow_screen", follow_screen)
+	config.set_value("app", "desktop_preview", desktop_preview)
 	config.set_value("connection", "server", server)
 	config.set_value("connection", "device_id", device_id)
 	config.set_value("library", "sort_by", library_sort_by)

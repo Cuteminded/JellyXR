@@ -6,6 +6,8 @@ const Worker = preload("res://scripts/core/worker.gd")
 const COLLECTION_MEMBER_TYPES := ["BoxSet", "Movie", "Series", "Episode", "Video", "MusicVideo", "Photo"]
 const MAX_RANDOM_SNAPSHOTS := 8
 const RANDOM_CACHE_BYTES := 16 * 1024 * 1024
+const CLEANUP_TIMEOUT := 3.0
+const REQUEST_TIMEOUT := 20.0
 
 var server := "":
 	set(value):
@@ -20,6 +22,7 @@ var user_id := "":
 		if value != user_id: _clear_session_cache()
 		user_id = value
 var user_name := ""
+var session_generation := 0
 var device_id := ""
 var library_sort_by := "SortName"
 var library_sort_order := "Ascending"
@@ -35,6 +38,7 @@ func artwork_loader() -> ArtworkLoader:
 	return _artwork
 
 func _clear_session_cache() -> void:
+	session_generation += 1
 	random_library_ids.clear()
 	if is_instance_valid(_artwork): _artwork.reset()
 
@@ -72,7 +76,9 @@ func request(path: String, method: HTTPClient.Method = HTTPClient.METHOD_GET, bo
 
 func _request_bytes(path: String, method: HTTPClient.Method, body: Dictionary) -> Dictionary:
 	var http := HTTPRequest.new()
-	http.timeout = 20.0
+	var stopping := method == HTTPClient.METHOD_POST and path == "/Sessions/Playing/Stopped"
+	var closing_encoding := method == HTTPClient.METHOD_DELETE and path.begins_with("/Videos/ActiveEncodings?")
+	http.timeout = CLEANUP_TIMEOUT if stopping or closing_encoding else REQUEST_TIMEOUT
 	add_child(http)
 	var headers := PackedStringArray(["Authorization: " + authorization(), "Content-Type: application/json"])
 	var error := http.request(server + path, headers, method, JSON.stringify(body) if method != HTTPClient.METHOD_GET else "")

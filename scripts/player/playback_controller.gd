@@ -124,7 +124,7 @@ func stop(reason: StopReason = StopReason.STOP) -> void:
 	subtitles.clear()
 	subtitles.delay_ms = 0
 	media_segments.clear()
-	if was_active: await reporting.stop(session, video, was_ready, completed_ms)
+	if was_active: reporting.stop(session, video, was_ready, completed_ms)
 	if reason != StopReason.REPLACE: await session.wait_for_cleanup()
 	if current == operation: state = PlaybackState.FAILED if reason == StopReason.FAILURE else PlaybackState.IDLE
 
@@ -198,7 +198,8 @@ func seek_to(milliseconds: int, relative: bool = false) -> void:
 	if _seeks_in_decoder():
 		video.seek(target)
 		return
-	await _restart_stream(session.method == "Transcode", target)
+	_begin_restart()
+	await _open_replacement(session.method == "Transcode", target)
 
 func select_subtitle(index: int) -> void:
 	if not ready: return
@@ -208,6 +209,7 @@ func select_subtitle(index: int) -> void:
 			burn = not SubtitleTrack.supported(stream)
 	if burn and session.active_playback_mode == "original": return
 	var restart := burn or session.burn_subtitles
+	if restart: _begin_restart()
 	session.subtitle_index = index
 	session.burn_subtitles = burn
 	if burn:
@@ -217,14 +219,15 @@ func select_subtitle(index: int) -> void:
 		subtitles.changed.emit()
 	else:
 		subtitles.select(session.api, str(session.item.Id), session.media_source_id, index)
-	if restart: await _restart_stream()
+	if restart: await _open_replacement()
 	elif ready: reporting.progress(session, video)
 	tracks_changed.emit()
 
 func select_audio(index: int) -> void:
 	if not ready or index == session.selected_audio_index(): return
+	_begin_restart()
 	session.audio_index = index
-	await _restart_stream()
+	await _open_replacement()
 
 func settings_changed() -> void:
 	if not active: return
@@ -247,17 +250,21 @@ func select_quality(playback_mode: String, resolution: int, max_fps: int) -> voi
 	session.active_transcode_resolution = resolution
 	session.active_transcode_max_fps = max_fps
 	if not mode_changed and (not limits_changed or session.method != "Transcode"): return
-	await _restart_stream(not mode_changed and playback_mode == "auto")
+	_begin_restart()
+	await _open_replacement(not mode_changed and playback_mode == "auto")
 
-func _restart_stream(force_transcode: bool = false, target_ms: int = -1) -> void:
+func _begin_restart() -> void:
 	pause_on_ready = video.paused
 	state = PlaybackState.RESTARTING
+	reporting.stop(session, video, true)
+
+func _open_replacement(force_transcode: bool = false, target_ms: int = -1) -> void:
+	if state != PlaybackState.RESTARTING: return
 	var current := operation
 	tracks_changed.emit()
 	timeline_changed.emit()
 	if target_ms >= 0:
 		status_changed.emit("Seeking...")
-	await reporting.stop(session, video, true)
 	if current != operation: return
 	if target_ms >= 0: session.position_ticks = target_ms * 10000
 	await session.open(session.item, force_transcode, true)

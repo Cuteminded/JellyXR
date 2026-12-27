@@ -5,6 +5,7 @@ signal screen_shape_changed
 signal screen_offset_changed(offset: Vector3)
 signal screen_reset
 signal screen_follow_changed
+signal desktop_preview_changed
 signal subtitle_appearance_changed
 signal environment_changed
 signal playback_changed
@@ -51,8 +52,10 @@ var library_popup: LibrarySettingsPopup
 var library_hidden_labels: Dictionary = {}
 
 const LibrarySettingsPopup = preload("res://scripts/ui/library_settings_popup.gd")
-const SECTION_TITLES := ["Library", "Screen", "Environment", "Playback", "Subtitles", "Controls", "Info", "Account"]
-const ACCOUNT_SECTION := 7
+const SECTION_TITLES := ["Library", "Screen", "Environment", "Playback", "Subtitles", "Controls", "App", "Info", "Account"]
+const APP_SECTION := 6
+const INFO_SECTION := 7
+const ACCOUNT_SECTION := 8
 const SECTION_ICONS := [
 	preload("res://assets/icons/material/video_library.svg"),
 	preload("res://assets/icons/material/tv.svg"),
@@ -60,6 +63,7 @@ const SECTION_ICONS := [
 	preload("res://assets/icons/material/play_arrow.svg"),
 	preload("res://assets/icons/material/subtitles.svg"),
 	preload("res://assets/icons/material/controller.svg"),
+	preload("res://assets/icons/app.svg"),
 	preload("res://assets/icons/material/info.svg"),
 	preload("res://assets/icons/material/account.svg")
 ]
@@ -100,7 +104,8 @@ func _ready() -> void:
 	_card(sections[4], "Subtitle appearance and timing").add_child(subtitle_controls)
 	subtitle_controls.refresh()
 	_build_controller_rebinding(sections[5])
-	_build_info(sections[6])
+	_build_app(sections[APP_SECTION], OS.has_feature("pc"))
+	_build_info(sections[INFO_SECTION])
 	_build_account(sections[ACCOUNT_SECTION])
 	resized.connect(_adapt_columns)
 	scroll.resized.connect(_adapt_columns)
@@ -126,7 +131,7 @@ func _build_navigation() -> void:
 		button.add_theme_constant_override("icon_max_width", 24)
 		button.add_theme_constant_override("h_separation", 12)
 		button.add_theme_font_size_override("font_size", 19)
-		button.custom_minimum_size = Vector2(0, 64)
+		button.custom_minimum_size = Vector2(0, 60)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_style_control(button)
 		navigation_buttons.append(button)
@@ -138,7 +143,7 @@ func _show_section(index: int) -> void:
 	navigation_buttons[index].button_pressed = true
 	section_heading.text = SECTION_TITLES[index]
 	scroll.scroll_vertical = 0
-	if index == 6: _refresh_hardware_info()
+	if index == INFO_SECTION: _refresh_hardware_info()
 	if index == ACCOUNT_SECTION: _load_account_photo()
 
 func _card(parent: VBoxContainer, title: String = "") -> VBoxContainer:
@@ -273,6 +278,18 @@ func _build_controller_rebinding(parent: VBoxContainer) -> void:
 func _save_controller_bindings() -> void:
 	controller_controls.show_save_result(_save())
 
+func _build_app(parent: VBoxContainer, desktop_preview_available: bool) -> void:
+	var card := _card(parent)
+	var toggle := _switch(card, "Desktop window preview", desktop_preview_available and settings.desktop_preview)
+	if not desktop_preview_available:
+		toggle.disabled = true
+		_hint("Desktop preview is only available when you run jellyXR on a PC.", card)
+		return
+	toggle.toggled.connect(func(enabled: bool):
+		settings.desktop_preview = enabled
+		desktop_preview_changed.emit()
+		_save())
+
 func _build_account(parent: VBoxContainer) -> void:
 	var card := _card(parent, "Jellyfin account")
 	var profile_row := HBoxContainer.new()
@@ -333,7 +350,7 @@ func _info_detail(title: String, value: String, parent: Container) -> Label:
 	return label
 
 func _refresh_hardware_info() -> void:
-	if not sections[6].is_visible_in_tree(): return
+	if not sections[INFO_SECTION].is_visible_in_tree(): return
 	var headset := preload("res://scripts/vr/headset_name.gd").current()
 	var values := {
 		"Headset": headset,
@@ -536,16 +553,19 @@ func _passthrough_description() -> String:
 		return "See your room around the screen. Change its size and position in Screen settings."
 	return "Passthrough is unavailable with your current VR setup."
 
-func _build_follow_switch(parent: VBoxContainer) -> void:
+func _switch(parent: VBoxContainer, title: String, enabled: bool) -> CheckButton:
 	var toggle := CheckButton.new()
-	toggle.text = "Follow your movement"
+	toggle.text = title
 	toggle.accessibility_name = toggle.text
-	toggle.button_pressed = settings.follow_screen
+	toggle.button_pressed = enabled
 	toggle.custom_minimum_size.y = 56
 	_style_control(toggle)
 	parent.add_child(toggle)
-	follow_switch = toggle
-	toggle.toggled.connect(func(enabled: bool):
+	return toggle
+
+func _build_follow_switch(parent: VBoxContainer) -> void:
+	follow_switch = _switch(parent, "Follow your movement", settings.follow_screen)
+	follow_switch.toggled.connect(func(enabled: bool):
 		settings.follow_screen = enabled
 		screen_follow_changed.emit()
 		_save())
