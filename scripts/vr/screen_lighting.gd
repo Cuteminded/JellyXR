@@ -4,17 +4,18 @@ const SAMPLE_INTERVAL := 1.0 / 15.0
 const ZONES := Vector2i(3, 2)
 
 var samples := SubViewport.new()
+var picture := MeshInstance3D.new()
 var average := TextureRect.new()
 var elapsed := 0.0
 var room: ViewingRoom
 var lit_shader: Shader = load("res://shaders/room_screen_lighting.gdshader")
 
-func _init(video: ShaderMaterial) -> void:
+func _init() -> void:
 	size = ZONES
 	disable_3d = true
 	render_target_update_mode = UPDATE_DISABLED
 	render_target_clear_mode = CLEAR_MODE_NEVER
-	_build_sampler(video)
+	_build_sampler()
 	average.texture = samples.get_texture()
 	average.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	average.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -24,8 +25,8 @@ func _init(video: ShaderMaterial) -> void:
 	average.material = shader
 	add_child(average)
 
-func _build_sampler(video: ShaderMaterial) -> void:
-	# Reuse the video shader's colour conversion and stereo layout in an isolated view.
+func _build_sampler() -> void:
+	# Reuse the screen shader's colour conversion and stereo layout in an isolated view.
 	samples.size = ZONES * 8
 	samples.own_world_3d = true
 	samples.render_target_update_mode = UPDATE_DISABLED
@@ -37,13 +38,12 @@ func _build_sampler(video: ShaderMaterial) -> void:
 	samples.add_child(camera)
 	var quad := QuadMesh.new()
 	quad.size = Vector2(ZONES)
-	var picture := MeshInstance3D.new()
 	picture.mesh = quad
-	picture.material_override = video
 	picture.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	samples.add_child(picture)
 
-func start(target: ViewingRoom, dimensions: Vector2, strength: float) -> void:
+func start(target: ViewingRoom, source: ShaderMaterial, dimensions: Vector2, strength: float) -> void:
+	picture.material_override = source
 	room = target
 	room.room_material.shader = lit_shader
 	room.room_material.set_shader_parameter("screen_colours", get_texture())
@@ -70,6 +70,7 @@ func set_strength(strength: float) -> void:
 
 func stop() -> void:
 	if room == null: return
+	picture.material_override = null
 	room.room_material.set_shader_parameter("screen_colours", null)
 	room.room_material.shader = preload("res://shaders/room.gdshader")
 	room = null

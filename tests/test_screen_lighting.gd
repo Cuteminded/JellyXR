@@ -51,6 +51,7 @@ func run_checks() -> void:
 	if sampler != null:
 		if DisplayServer.get_name() != "headless": await check_rendering(texture, frame)
 		await check_switches()
+		await check_photo_lighting()
 	app.queue_free()
 	await process_frame
 	print("Screen lighting failures: ", failures)
@@ -154,6 +155,29 @@ func check_switches() -> void:
 	world.material.set_shader_parameter("video_texture", null)
 	await process_frame
 	check(sampler.room == null, "Removing the video clears the last frame's colours.")
+
+func check_photo_lighting() -> void:
+	app.api.server = "http://127.0.0.1:18964"
+	var image := Image.create(48, 32, false, Image.FORMAT_RGB8)
+	for colour in [Color.RED, Color.BLUE]:
+		await app._show_photo({"Id": colour.to_html(), "Name": "Photo.jpg", "Type": "Photo"})
+		var loader: PhotoView = app.photos.photo_loader
+		loader.request.cancel_request()
+		if colour == Color.RED:
+			await process_frame
+			check(world.screen_lighting.room == null, "A loading photo does not light the room.")
+		image.fill(colour)
+		loader.photo_ready.emit(ImageTexture.create_from_image(image))
+		await process_frame
+		check(world.screen_lighting.room == world.active_room, "A displayed photo lights the room.")
+		if DisplayServer.get_name() != "headless":
+			await create_timer(0.5).timeout
+			await RenderingServer.frame_post_draw
+			var sample := world.screen_lighting.get_texture().get_image().get_pixel(1, 0)
+			check(absf(sample.r - colour.r) + absf(sample.b - colour.b) < 0.08, "Lighting follows the current photo.")
+	app.photos.close()
+	await process_frame
+	check(world.screen_lighting.room == null, "Closing a photo stops lighting updates.")
 
 func check_rendering(texture: ImageTexture, frame: Image) -> void:
 	for environment in JellyXRSettings.ROOMS:

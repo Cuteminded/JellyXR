@@ -293,21 +293,22 @@ func _disable_screen_lighting() -> void:
 	screen_lighting = null
 
 func _update_screen_lighting() -> void:
-	if not _has_video_frame():
+	var source := screen.material_override as ShaderMaterial
+	if not _has_screen_frame(source):
 		if screen_lighting != null: screen_lighting.stop()
 		return
 	if screen_lighting == null:
-		screen_lighting = ScreenLighting.new(material)
+		screen_lighting = ScreenLighting.new()
 		add_child(screen_lighting)
-	if screen_lighting.room != active_room:
+	if screen_lighting.room != active_room or screen_lighting.picture.material_override != source:
 		var size := screen.mesh.get_aabb().size
-		screen_lighting.start(active_room, Vector2(size.x, size.y), settings.screen_lighting / 100.0)
+		screen_lighting.start(active_room, source, Vector2(size.x, size.y), settings.screen_lighting / 100.0)
 	screen_lighting.update_colours(get_process_delta_time())
 
-func _has_video_frame() -> bool:
-	if not screen.is_visible_in_tree() or screen.mesh == null or screen.material_override != material: return false
-	if OS.has_feature("android"): return material.get_shader_parameter("video_ready") == true
-	return material.get_shader_parameter("video_texture") != null
+func _has_screen_frame(source: ShaderMaterial) -> bool:
+	if not screen.is_visible_in_tree() or screen.mesh == null or source == null: return false
+	if source == material and OS.has_feature("android"): return source.get_shader_parameter("video_ready") == true
+	return source.get_shader_parameter("video_texture") != null
 
 func set_panoramic(enabled: bool, horizontal_angle: float = TAU) -> void:
 	panoramic = enabled
