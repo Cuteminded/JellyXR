@@ -145,6 +145,7 @@ func check_home_return(app: Node, api: FixtureApi) -> void:
 	check(app.page.get_child(0).grid.ids.is_empty(), "A removed favourite disappears when the library returns")
 
 func run_checks() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)

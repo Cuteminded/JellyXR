@@ -9,7 +9,7 @@ func run_checks() -> void:
 	var feedback := MenuFeedback.new()
 	root.add_child(feedback)
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(1536, 960)
+	viewport.size = ViewingWorld.MENU_SIZE
 	root.add_child(viewport)
 	var shell := UiShell.new()
 	viewport.add_child(shell)

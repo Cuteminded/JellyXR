@@ -85,6 +85,7 @@ func run_checks() -> void:
 		check(app.playback.session.position_ticks == sample[3], "Loading the replacement stream does not overwrite its resume position")
 		if sample[0]:
 			check(api.reports[0].body.PositionTicks == sample[3], "The stopped report records the position before the decoder resets")
+		await app.playback.session.wait_for_cleanup()
 	await check_terminal_failures(app, api, video)
 	await check_rejected_replacement(app, api, video)
 	app.playback.state = app.playback.PlaybackState.IDLE

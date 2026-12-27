@@ -31,6 +31,7 @@ func settle() -> void:
 	for frame in range(12): await process_frame
 
 func run_checks() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	var api := FixtureApi.new()
 	root.add_child(api)
 	var view := LibraryView.new()

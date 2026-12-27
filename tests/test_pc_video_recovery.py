@@ -109,7 +109,7 @@ def main():
         try:
             subprocess.run([str(args.godot.resolve()), "--path", str(project), "--xr-mode", "off",
                             "--rendering-method", "mobile", "--rendering-driver", "vulkan",
-                            "--audio-driver", "Dummy", "--resolution", "640x360", "--script",
+                            "--audio-driver", "Dummy", "--resolution", "1536x960", "--script",
                             "tests/test_pc_video_recovery.gd", "--",
                             f"--video=http://127.0.0.1:{server.server_port}/{video.name}",
                             *(["--expect-buffer-free"] if args.expect_buffer_free else [])],

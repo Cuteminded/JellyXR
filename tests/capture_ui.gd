@@ -24,6 +24,7 @@ func snapshot(filename: String) -> void:
 	assert(error == OK)
 
 func capture() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	root.add_child(shell)
 	root.add_child(keyboard)
 	keyboard.hide()

@@ -9,7 +9,7 @@ func _initialize() -> void:
 	run_checks.call_deferred()
 
 func run_checks() -> void:
-	viewport.size = Vector2i(1536, 960)
+	viewport.size = ViewingWorld.MENU_SIZE
 	root.add_child(viewport)
 	var address := Widgets.input("https://jellyfin.example.com", viewport)
 	var username := Widgets.input("Username", viewport)
@@ -62,13 +62,11 @@ func run_checks() -> void:
 	click(find_key("Search"))
 	check(submitted == "DB " and not keyboard.visible, "Search submits the query and closes the keyboard")
 
-	viewport.size = Vector2i(800, 450)
 	keyboard.edit(username)
 	await process_frame
 	check(find_key("Enter") != null and find_key("Search") == null, "The keyboard restores Enter after search")
 	var drawn_size := keyboard.size * keyboard.scale
-	check(drawn_size.x < viewport.size.x and drawn_size.y < viewport.size.y,
-		"The keyboard fits a smaller desktop viewport")
+	check(drawn_size.x <= viewport.size.x and drawn_size.y <= viewport.size.y, "The keyboard fits the VR viewport")
 	click(find_key("Close"))
 	check(not keyboard.visible and submitted == "DB ", "Close dismisses the keyboard without submitting")
 	await check_backspace_repeat(username, password)

@@ -44,6 +44,7 @@ func _initialize() -> void:
 	call_deferred("run_checks")
 
 func run_checks() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	var requests := FixtureMemberRequests.new()
 	var matches := await requests.collection_items("ADVENTURE", 0, "box set", true)
 	assert(matches.data.Items == [FixtureApi.MOVIE] and matches.data.NextStartIndex == 3, "Searching skips pages without supported matches and advances by the raw member count")

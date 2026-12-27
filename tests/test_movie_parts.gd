@@ -62,6 +62,7 @@ func settle() -> void:
 	for frame in range(10): await process_frame
 
 func run_checks() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
@@ -132,13 +133,8 @@ func run_checks() -> void:
 	app.page.add_child(view)
 	await settle()
 	check(view.movie_parts_view != null and view.movie_parts_view.choices.get_child_count() == 3, "Movie details list all parts")
-	for width in [1536, 960]:
-		root.size = Vector2i(width, 960)
-		await settle()
-		check(view.movie_parts_view.size.x <= view.scroll.size.x, "Part controls fit the available details width")
-		check(view.movie_parts_view.choices.get_child(1).focus_mode == Control.FOCUS_ALL, "Part controls support keyboard focus")
-	root.size = Vector2i(1536, 960)
-	await settle()
+	check(view.movie_parts_view.size.x <= view.scroll.size.x, "Part controls fit the available details width")
+	check(view.movie_parts_view.choices.get_child(1).focus_mode == Control.FOCUS_ALL, "Part controls support keyboard focus")
 	if "--capture" in OS.get_cmdline_user_args():
 		view.scroll.ensure_control_visible(view.movie_parts_view)
 		await settle()

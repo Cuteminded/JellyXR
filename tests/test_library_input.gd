@@ -19,7 +19,7 @@ func run_checks() -> void:
 	var feedback := MenuFeedback.new()
 	root.add_child(feedback)
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(1280, 800)
+	viewport.size = ViewingWorld.MENU_SIZE
 	root.add_child(viewport)
 	var api := FixtureApi.new()
 	root.add_child(api)

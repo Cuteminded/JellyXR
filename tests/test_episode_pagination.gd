@@ -86,7 +86,7 @@ func first_visible() -> String:
 
 func run_checks() -> void:
 	check_uneven_pages()
-	root.size = Vector2i(1280, 900)
+	root.size = ViewingWorld.MENU_SIZE
 	root.add_child(api)
 	view.api = api
 	view.artwork = PausedArtwork.new()
@@ -139,18 +139,10 @@ func check_recycling() -> void:
 		check(card.play_button.text == ("Resume episode" if multiple else "Play episode"), "Playback labels match the new episode.")
 		card.play_button.pressed.emit()
 		check(selected.pop_back() == card.item.Id and selected.is_empty(), "Reused buttons play their new episode exactly once.")
-	var anchor := first_visible()
-	root.size.x = 640
-	await settle()
-	check_window()
-	check(first_visible() == anchor, "Wrapping rows above the viewport keeps the same episode in view.")
-	root.size.x = 1280
-	await settle()
-	check(first_visible() == anchor, "Widening the viewport keeps the same episode in view.")
 	view.scroll.scroll_vertical = int(browser.position.y)
 	await settle()
 	check_window()
-	check(list.get_child(1).size.y == first_height, "Returning to the original width restores wrapped heights.")
+	check(list.get_child(1).size.y == first_height, "Recycled cards restore their wrapped heights.")
 	list.get_child(0).version_button.pressed.emit()
 	check(selected == ["a0"], "Recycled version buttons still target the correct episode.")
 

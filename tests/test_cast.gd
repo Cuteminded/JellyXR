@@ -33,7 +33,7 @@ func check(condition: bool, message: String) -> void:
 		push_error(message)
 
 func run_checks() -> void:
-	root.size = Vector2i(1536, 960)
+	root.size = ViewingWorld.MENU_SIZE
 	var shell := UiShell.new()
 	root.add_child(shell)
 	shell.set_signed_in(true)
@@ -123,11 +123,8 @@ func run_checks() -> void:
 	await settle()
 	check(cast.next_button.disabled and not cast.previous_button.disabled, "Next must be disabled at the end.")
 	check(cast.cards.get_child(-1).person == people[11], "The last named person is reachable.")
-	for width in [1280, 960]:
-		root.size.x = width
-		await settle()
-		check(cast.size.x <= view.scroll.size.x, "The carousel must fit narrower panels.")
-		check(cast.cards.get_child(0).size.x == 180, "Portrait cards must retain their width while scrolling.")
+	check(cast.size.x <= view.scroll.size.x, "The carousel fits the details panel.")
+	check(cast.cards.get_child(0).size.x == 180, "Portrait cards must retain their width while scrolling.")
 	shell.queue_free()
 	await settle()
 	await check_large_cast()

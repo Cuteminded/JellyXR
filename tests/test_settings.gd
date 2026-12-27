@@ -34,6 +34,7 @@ func check(condition: bool, message: String) -> void:
 		push_error(message)
 
 func run_checks() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	var settings := JellyXRSettings.new()
 	check(is_equal_approx(settings.height, 0.0) and is_equal_approx(settings.screen_height_offset(), -0.2), "Zero screen height uses the lowered reference position")
 	var legacy := ConfigFile.new()
@@ -43,6 +44,7 @@ func run_checks() -> void:
 	check(legacy.save(legacy_path) == OK, "Legacy screen height fixture can be saved")
 	var migrated := JellyXRSettings.new()
 	migrated.load_settings(legacy_path)
+	check(migrated.desktop_preview, "Existing settings keep the desktop preview enabled.")
 	check(migrated.fixed_screen_mode == "fit", "Existing settings keep the whole picture on fixed screens.")
 	check(migrated.room_lighting == 100.0, "Existing settings preserve full room lighting.")
 	check(migrated.screen_lighting == 0.0, "Screen lighting defaults to off when no value was saved.")
@@ -61,6 +63,7 @@ func run_checks() -> void:
 	settings.screen_lighting = 35.0
 	check(not settings.follow_screen, "Screen following is off by default.")
 	settings.follow_screen = true
+	settings.desktop_preview = false
 	settings.playback_mode = "original"
 	settings.transcode_resolution = 1440
 	settings.transcode_max_fps = 60
@@ -76,6 +79,7 @@ func run_checks() -> void:
 	check(restored.room_lighting == 0.0, "Room lights stay at minimum across restarts.")
 	check(restored.screen_lighting == 35.0, "Screen lighting is saved independently.")
 	check(restored.follow_screen, "Screen following survives a restart.")
+	check(not restored.desktop_preview, "Turning off the desktop preview survives a restart.")
 	check(restored.playback_mode == "original", "Playback preference survives a restart.")
 	check(restored.transcode_resolution == 1440, "The 2K transcoding preference survives a restart.")
 	check(restored.transcode_max_fps == 60, "The transcoding frame rate limit survives a restart.")
@@ -152,6 +156,7 @@ func run_checks() -> void:
 	view.status.connect(shell.set_status)
 	shell.page.add_child(view)
 	await process_frame
+	check(view.navigation.get_parent() == shell.settings_navigation and not shell.libraries.visible, "Settings categories stay in the main sidebar.")
 	for button in view.find_children("*", "Button", true, false):
 		check(button.text != "Back", "Settings pages do not show a Back button.")
 	var release_date: CheckBox = view.sort_choices.get_child(8)
@@ -245,25 +250,6 @@ func run_checks() -> void:
 	passthrough_choice.disabled = true
 	if "--capture" in OS.get_cmdline_user_args():
 		await capture("settings-environment")
-		shell.custom_minimum_size = Vector2(760, 850)
-		root.size = Vector2i(800, 900)
-		var library_tab: Button = view.navigation_buttons[0]
-		library_tab.button_pressed = true
-		library_tab.pressed.emit()
-		await capture("settings-narrow")
-		check(view.sort_choices.columns == 1, "Narrow settings use a single column.")
-		check(shell.get_global_rect().end.x <= root.size.x, "Narrow settings must fit within the viewport.")
-		check(view.scroll.size.y >= 300, "Narrow settings leave usable space for the scrolling content.")
-		check(view.navigation.get_parent() == shell.settings_navigation and not shell.libraries.visible, "Settings categories stay in the main sidebar at narrow widths.")
-		view.scroll.scroll_vertical = 10000
-		await capture("settings-narrow-bottom")
-		for index in [1, 2, 3, 4, 5, 6]:
-			view._show_section(index)
-			await capture("settings-narrow-" + str(index))
-			check(view.scroll.size.y >= 300 and shell.get_global_rect().end.x <= root.size.x, "Each narrow settings section remains visible and fits the window.")
-		root.size = Vector2i(1440, 900)
-		await process_frame
-		await process_frame
 	var playback_tab: Button = view.navigation_buttons[3]
 	playback_tab.button_pressed = true
 	playback_tab.pressed.emit()
@@ -342,7 +328,7 @@ func run_checks() -> void:
 		XRServer.add_tracker(tracker)
 		trackers.append(tracker)
 	view.navigation_buttons[5].pressed.emit()
-	check(view.sections[5].visible and not view.sections[4].visible and view.section_heading.text == "Controls", "Controls is between Subtitles and Info")
+	check(view.sections[5].visible and not view.sections[4].visible and view.section_heading.text == "Controls", "Controls follows Subtitles")
 	var controls := view.controller_controls
 	check(not controls.binding_buttons.has("right_hand/menu_button") and not controls.binding_buttons.has("left_hand/menu_button"), "Menu buttons have no remapping controls")
 	var binding_key := "left_hand/by_button"
@@ -382,24 +368,22 @@ func run_checks() -> void:
 	controls.apply_button.pressed.emit()
 	check(not shell.status.visible, "A successful retry clears the error without showing a confirmation.")
 	check(fixture.controller_bindings.action_for(binding_key) == "settings" and not controls.save_failed and controls.apply_button.disabled, "Retry saves the restored defaults")
-	info_saves = fixture.saves
 	if "--capture-controls" in OS.get_cmdline_user_args():
-		root.size = Vector2i(1536, 960)
 		await capture("settings-controls-vr")
 	if "--capture" in OS.get_cmdline_user_args():
 		await capture("settings-controls")
 		controls.binding_buttons[binding_key].pressed.emit()
 		await capture("settings-controls-choices")
-		root.size = Vector2i(800, 900)
-		await capture("settings-controls-popup-narrow")
-		check(Rect2(Vector2.ZERO, Vector2(root.size)).encloses(controls.editor.panel.get_rect()), "The popup fits inside a narrow viewport")
-		root.size = Vector2i(1440, 900)
+		check(root.get_visible_rect().encloses(controls.editor.panel.get_global_rect()), "The popup fits inside the VR viewport")
 	for tracker in trackers: XRServer.remove_tracker(tracker)
-	view.navigation_buttons[6].pressed.emit()
+	await check_app_settings(view, fixture)
+	info_saves = fixture.saves
+	view.navigation_buttons[SettingsView.INFO_SECTION].pressed.emit()
 	check(not controls.editor.visible, "Leaving Controls dismisses its popup")
-	check(view.sections[6].visible and not view.sections[5].visible and view.section_heading.text == "Info", "Info is reachable from the settings sidebar")
+	var info := view.sections[SettingsView.INFO_SECTION]
+	check(info.visible and not view.sections[SettingsView.APP_SECTION].visible and view.section_heading.text == "Info", "Info is reachable from the settings sidebar")
 	var info_text: Array[String] = []
-	for label in view.sections[6].find_children("*", "Label", true, false):
+	for label in info.find_children("*", "Label", true, false):
 		info_text.append(label.text)
 	check(str(ProjectSettings.get_setting("application/config/version")) in info_text, "Info shows the configured app version")
 	check(OS.get_name() in info_text and Engine.get_architecture_name() in info_text, "Info shows the running platform and architecture")
@@ -435,6 +419,65 @@ func run_checks() -> void:
 	await check_library_preferences(shell, view, fixture)
 	print("Settings failures: ", failures)
 	quit(1 if failures else 0)
+
+func check_app_settings(view: SettingsView, fixture: FixtureSettings) -> void:
+	var before := fixture.saves
+	var button := view.navigation_buttons[SettingsView.APP_SECTION]
+	check(button.visible, "All platforms show App in the sidebar")
+	check(button.get_index() == view.navigation_buttons[5].get_index() + 1, "App follows Controls")
+	check(button.get_index() + 1 == view.navigation_buttons[SettingsView.INFO_SECTION].get_index(), "Info follows App")
+	button.button_pressed = true
+	button.pressed.emit()
+	var app := view.sections[SettingsView.APP_SECTION]
+	check(app.visible and not view.sections[5].visible and view.section_heading.text == "App", "App opens from the sidebar")
+	check(fixture.saves == before, "Opening App does not save settings")
+	var capture_app := "--capture-app" in OS.get_cmdline_user_args()
+	if capture_app or "--capture" in OS.get_cmdline_user_args(): await capture("settings-app")
+	if not OS.has_feature("pc"):
+		check_standalone_preview(app)
+		return
+	var standalone := VBoxContainer.new()
+	view._build_app(standalone, false)
+	check_standalone_preview(standalone)
+	standalone.free()
+	check(fixture.desktop_preview and fixture.saves == before, "Showing the disabled switch preserves the saved preference")
+	var toggle := desktop_preview_switch(app)
+	check(toggle != null and not toggle.disabled and toggle.button_pressed, "Desktop preview is enabled by default on PC")
+	if toggle == null: return
+	var world := ViewingWorld.new()
+	world.settings = fixture
+	root.add_child(world)
+	view.desktop_preview_changed.connect(world.apply_desktop_preview)
+	toggle.button_pressed = false
+	check(not fixture.desktop_preview and fixture.saves == before + 1, "Disabling the preview saves the choice")
+	check(world.desktop_blank == null, "Browsing without a headset keeps the desktop window usable")
+	root.use_xr = true
+	world.apply_desktop_preview()
+	check(root.use_xr and world.desktop_blank != null, "Starting XR with preview off blanks only the desktop")
+	if capture_app:
+		await RenderingServer.frame_post_draw
+		var marker := ColorRect.new()
+		marker.size = world.desktop_blank.size
+		world.desktop_blank.add_child(marker)
+		await RenderingServer.frame_post_draw
+		var blank := world.desktop_blank.get_texture().get_image()
+		check(blank.get_pixel(0, 0).is_equal_approx(Color.BLACK), "The desktop clears to black and skips subsequent updates")
+	toggle.button_pressed = true
+	check(root.use_xr and world.desktop_blank == null and fixture.desktop_preview, "The switch restores the desktop preview during XR")
+	root.use_xr = false
+	world.free()
+
+func desktop_preview_switch(app: VBoxContainer) -> CheckButton:
+	for control in app.find_children("*", "CheckButton", true, false):
+		if control.text == "Desktop window preview": return control
+	return null
+
+func check_standalone_preview(app: VBoxContainer) -> void:
+	var toggle := desktop_preview_switch(app)
+	check(toggle != null and toggle.disabled and not toggle.button_pressed, "Standalone headsets show the preview switch disabled and off")
+	if toggle == null: return
+	var hint := toggle.get_parent().get_child(toggle.get_index() + 1) as Label
+	check(hint != null and "PC" in hint.text, "The hint below the switch explains that desktop preview requires a PC")
 
 func check_library_preferences(shell: UiShell, view: SettingsView, fixture: FixtureSettings) -> void:
 	var libraries := [
@@ -477,12 +520,7 @@ func check_library_preferences(shell: UiShell, view: SettingsView, fixture: Fixt
 	check(view.library_hidden_labels["vr"].visible, "A hidden library remains editable in Settings.")
 	if "--capture-library-popup" in OS.get_cmdline_user_args():
 		await capture("settings-library-popup")
-		root.size = Vector2i(1024, 640)
-		await process_frame
-		await process_frame
-		check(Rect2(Vector2.ZERO, Vector2(root.size)).encloses(popup.panel.get_global_rect()), "The library popup fits in a short desktop window.")
-		check(popup.scroll.get_v_scroll_bar().visible, "The library popup scrolls when the window is short.")
-		root.size = Vector2i(1440, 900)
+		check(root.get_visible_rect().encloses(popup.panel.get_global_rect()), "The library popup fits inside the VR viewport.")
 	fixture.save_error = ERR_CANT_CREATE
 	popup.reset.pressed.emit()
 	check(popup.save_error.visible and popup.hide_switch.button_pressed and not shell.buttons["vr"].visible, "A failed reset preserves the saved preferences.")

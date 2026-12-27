@@ -39,7 +39,7 @@ def main():
             subprocess.run([*command, "-y", str(video)], check=True, timeout=60)
             subprocess.run([str(args.godot.resolve()), "--path", str(project), "--xr-mode", "off",
                             "--rendering-method", "mobile", "--rendering-driver", "vulkan",
-                            "--audio-driver", "Dummy", "--resolution", "640x360",
+                            "--audio-driver", "Dummy", "--resolution", "1536x960",
                             "--script", "tests/test_pc_vulkan_video.gd", "--", f"--video={video}"],
                            check=True, timeout=45)
     print("Vulkan limited-range, full-range, and audio clock checks: PASS")

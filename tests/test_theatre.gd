@@ -17,6 +17,7 @@ func check(condition: bool, message: String) -> void:
 		push_error(message)
 
 func run_checks() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	check_face_winding()
 	for environment in JellyXRSettings.ROOMS:
 		var room := ViewingRoom.create(environment)
@@ -290,7 +291,6 @@ func check_saved_rooms() -> void:
 		await process_frame
 
 func capture(room: ViewingRoom, environment: String) -> void:
-	root.size = Vector2i(1440, 810)
 	var screen := MeshInstance3D.new()
 	root.add_child(screen)
 	var camera := Camera3D.new()

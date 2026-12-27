@@ -31,7 +31,7 @@ class FixtureApp extends "res://scripts/main.gd":
 	var library_shown := false
 	func _ready() -> void:
 		viewport = SubViewport.new()
-		viewport.size = Vector2i(1440, 900)
+		viewport.size = ViewingWorld.MENU_SIZE
 		add_child(viewport)
 		_setup_ui()
 		add_child(photos)

@@ -64,10 +64,69 @@ func run_checks() -> void:
 	await check_media_versions(session, api, streams)
 	await check_native_pc_profile(session, api)
 	await check_hardware_profile(session, api)
+	await check_initial_negotiation(session, api)
 	session.queue_free()
 	api.queue_free()
 	print("Playback profile checks: PASS")
 	quit()
+
+func check_initial_negotiation(session: PlaybackSession, api: FixtureClient) -> void:
+	var decoder := FixtureDecoder.new()
+	session.add_child(decoder)
+	session.video_backend = decoder
+	var selected := {
+		"Id": "chosen", "DefaultAudioStreamIndex": 7, "DefaultSubtitleStreamIndex": 9,
+		"SupportsDirectPlay": true, "TranscodingUrl": "/chosen.m3u8",
+		"MediaStreams": [
+			{"Type": "Video", "Codec": "av1"},
+			{"Type": "Audio", "Index": 2, "Codec": "ac3", "IsDefault": true},
+			{"Type": "Audio", "Index": 7, "Codec": "aac"},
+		]
+	}
+	api.sources = [{"Id": "first", "MediaStreams": [{"Type": "Video", "Codec": "hevc"}]}, selected]
+	var item := {"Id": "film", "MediaSources": api.sources, "SelectedMediaSourceId": "chosen", "UserData": {"PlaybackPositionTicks": 340000000}}
+	for mode in ["auto", "original", "transcoded"]:
+		session.settings.playback_mode = mode
+		api.bodies.clear()
+		await session.open(item)
+		assert(api.bodies.size() == 1, "Complete version metadata needs one PlaybackInfo request in " + mode)
+		var request := api.bodies[0]
+		assert(request.MediaSourceId == "chosen" and request.AudioStreamIndex == 7 and request.SubtitleStreamIndex == -1)
+		assert(request.StartTimeTicks == 340000000 and request.AllowVideoStreamCopy == (mode != "transcoded"))
+		if mode == "original": assert(request.DeviceProfile.TranscodingProfiles[0].AudioCodec == "aac")
+	session.settings.playback_mode = "auto"
+	selected.MediaStreams[0].Codec = "hevc"
+	var partial := {"Id": "chosen", "DefaultAudioStreamIndex": 7}
+	api.bodies.clear()
+	await session.open({"Id": "film", "MediaSources": [partial], "MediaStreams": selected.MediaStreams})
+	assert(api.bodies.size() == 1 and not api.bodies[0].AllowVideoStreamCopy and api.bodies[0].AudioStreamIndex == 7, "Title streams can fill in missing single-version metadata")
+	assert(not partial.has("MediaStreams"), "Negotiation leaves cached library metadata untouched")
+	api.bodies.clear()
+	await session.open(item)
+	assert(api.bodies.size() == 1 and not api.bodies[0].AllowVideoStreamCopy and api.bodies[0].AudioStreamIndex == 7, "The first request combines audio preference and decoder limits")
+	api.sources = [selected]
+	api.bodies.clear()
+	await session.open({"Id": "film"})
+	assert(api.bodies.size() == 2, "Unknown source, audio, subtitles and hardware support need only one combined retry")
+	assert(api.bodies[1].MediaSourceId == "chosen" and api.bodies[1].AudioStreamIndex == 7 and not api.bodies[1].AllowVideoStreamCopy)
+	var stale := selected.duplicate(true)
+	stale.DefaultAudioStreamIndex = 2
+	stale.MediaStreams[0].Codec = "av1"
+	api.bodies.clear()
+	await session.open({"Id": "film", "MediaSources": [stale]})
+	assert(api.bodies.size() == 2 and api.bodies[0].AudioStreamIndex == 2 and api.bodies[1].AudioStreamIndex == 7, "Updated server preferences override stale details")
+	assert(session.method == "Transcode" and session.selected_audio_index() == 7)
+	session.audio_index = 2
+	api.bodies.clear()
+	await session.open(session.item, false, true)
+	assert(api.bodies.size() == 1 and api.bodies[0].AudioStreamIndex == 2, "A manual track selection overrides the default")
+	selected.MediaStreams.remove_at(1)
+	selected.MediaStreams[0].Codec = "av1"
+	api.bodies.clear()
+	await session.open({"Id": "film", "MediaSources": [selected]})
+	assert(api.bodies.size() == 1 and not api.bodies[0].has("AudioStreamIndex") and session.method == "DirectPlay", "Single-track files keep direct playback")
+	session.video_backend = null
+	decoder.queue_free()
 
 func check_hardware_profile(session: PlaybackSession, api: FixtureClient) -> void:
 	var decoder := FixtureDecoder.new()

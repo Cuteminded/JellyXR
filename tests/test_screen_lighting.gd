@@ -22,6 +22,7 @@ func check(condition: bool, message: String) -> void:
 		push_error(message)
 
 func run_checks() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	app = load("res://scenes/main.tscn").instantiate()
 	app.settings = FixtureSettings.new()
 	root.add_child(app)

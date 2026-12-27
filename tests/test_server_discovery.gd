@@ -20,7 +20,7 @@ func run_checks() -> void:
 		push_error("Cannot bind the discovery test responder.")
 		quit(1)
 		return
-	root.size = Vector2i(1440, 900)
+	root.size = ViewingWorld.MENU_SIZE
 	var shell := UiShell.new()
 	var keyboard := VRKeyboard.new()
 	root.add_child(shell)

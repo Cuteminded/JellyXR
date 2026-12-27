@@ -35,7 +35,7 @@ func settle() -> void:
 	for frame in range(16): await process_frame
 
 func run_checks() -> void:
-	root.size = Vector2i(1536, 960)
+	root.size = ViewingWorld.MENU_SIZE
 	var api := FixtureApi.new()
 	api.user_id = "user/name"
 	root.add_child(api)
@@ -69,16 +69,13 @@ func run_checks() -> void:
 	check(selected.size() == 1 and selected[0].Id == "making-of" and selected[0].ExtraReturnItem.Id == "movie", "Playing an extra preserves its parent and saved progress")
 	check(versions.size() == 1 and versions[0].ExtraReturnItem.Id == "movie", "Choosing an extra version preserves its return destination")
 	check(card.play_button.accessibility_name.contains("Making of the movie"), "Extra playback has a descriptive accessible name")
-	for width in [1536, 960]:
-		root.size.x = width
-		await settle()
-		view.scroll.scroll_vertical = int(extras.position.y)
-		await settle()
-		check(view.body.size.x <= view.scroll.size.x, "Extras fit the details width at %d pixels" % width)
-		check(card.play_button.get_global_rect().end.x <= view.scroll.get_global_rect().end.x, "Extra playback stays within the available width")
-		if "--capture" in OS.get_cmdline_user_args():
-			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("res://dist/extras-%d-preview.png" % width)
+	view.scroll.scroll_vertical = int(extras.position.y)
+	await settle()
+	check(view.body.size.x <= view.scroll.size.x, "Extras fit the details width")
+	check(card.play_button.get_global_rect().end.x <= view.scroll.get_global_rect().end.x, "Extra playback stays within the available width")
+	if "--capture" in OS.get_cmdline_user_args():
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://dist/extras-%d-preview.png" % root.size.x)
 	api.fail_trailers = true
 	await extras.load_extras()
 	check(extras.choices.get_child_count() == 4 and extras.choices.get_child(3).text == "Retry extras", "Partial failures keep playable cards and offer retry")

@@ -7,7 +7,7 @@ func _initialize() -> void:
 
 func run_checks() -> void:
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(900, 300)
+	viewport.size = ViewingWorld.MENU_SIZE
 	root.add_child(viewport)
 	var timeline := PlaybackTimeline.new()
 	timeline.size = Vector2(800, 120)

@@ -76,7 +76,7 @@ func check(condition: bool, message: String) -> void:
 
 func run_checks() -> void:
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(1280, 800)
+	viewport.size = ViewingWorld.MENU_SIZE
 	root.add_child(viewport)
 	var api := FixtureApi.new()
 	root.add_child(api)
@@ -206,12 +206,6 @@ func check_large_grid(library: LibraryView, api: FixtureApi) -> void:
 	library.refresh("", saved.movies)
 	await settle()
 	check(library.scroll.scroll_vertical == saved.movies.scroll and find_card(library, "999") != null, "Returning restores the last loaded page and its cards.")
-	library.size.x = 760
-	await settle()
-	check(library.grid.get_child_count() <= 15 and bar.max_value > initial_height * 3, "Narrowing the viewport reflows all titles and shrinks the pool.")
-	bar.value = bar.max_value - bar.page
-	await settle()
-	check(find_card(library, "999") != null, "A partial final row stays reachable after resizing.")
 	var photos := PhotoSequence.new()
 	photos.capture(library, library.grid.cache.items[999])
 	check(photos.items.size() == 3 and photos.index == 2, "Photo navigation includes titles scrolled out of the grid.")
@@ -247,7 +241,6 @@ func check_fast_scroll(library: LibraryView) -> void:
 func check_reload(library: LibraryView, api: FixtureApi) -> void:
 	api.total = 300
 	api.batch_size = 25
-	library.size.x = 1200
 	library.refresh("movies")
 	await settle()
 	var bar := library.scroll.get_v_scroll_bar()

@@ -8,6 +8,7 @@ var image_payload := PackedByteArray()
 var code := 200
 var last_request := ""
 var request_count := 0
+var stall_stop := false
 var queued_payloads: Array[String] = []
 var failures := 0
 
@@ -35,6 +36,9 @@ func _process(_delta: float) -> bool:
 	if incoming.substr(end + 4).to_utf8_buffer().size() < content_length: return false
 	last_request = incoming
 	request_count += 1
+	if stall_stop and incoming.begins_with("POST /jellyfin/Sessions/Playing/Stopped "):
+		incoming = ""
+		return false
 	if not queued_payloads.is_empty(): payload = queued_payloads.pop_front()
 	var body := payload.to_utf8_buffer() if image_payload.is_empty() else image_payload
 	var content_type := "application/json" if image_payload.is_empty() else "image/png"
@@ -144,6 +148,7 @@ func run_checks() -> void:
 	result = await api.request("/Users/Me")
 	check(not result.ok, "Non-JSON proxy responses are rejected")
 	await check_playback_reports(api)
+	await check_cleanup_timeout(api)
 	server.stop()
 	print("HTTP integration checks: %s" % ("PASS" if failures == 0 else "%d FAILED" % failures))
 	quit(1 if failures else 0)
@@ -315,6 +320,33 @@ func check_playback_reports(api: JellyfinClient) -> void:
 	code = 400
 	await session.report("Progress")
 	check(errors.size() == 1 and "HTTP 400" in errors[0], "Rejected playback reports are exposed instead of silently ignored")
+	session.queue_free()
+
+func check_cleanup_timeout(api: JellyfinClient) -> void:
+	var session := PlaybackSession.new()
+	root.add_child(session)
+	session.api = api
+	session.item = {"Id": "slow"}
+	session.source = {"Id": "source"}
+	session.session_id = "old-encoding"
+	session.method = "Transcode"
+	var timeouts := []
+	var capture := func(child: Node):
+		if child is HTTPRequest: timeouts.append(child.timeout)
+	api.child_entered_tree.connect(capture)
+	code = 204
+	payload = ""
+	await session.report("Playing")
+	stall_stop = true
+	var started := Time.get_ticks_msec()
+	await session.finish_reporting()
+	var elapsed := Time.get_ticks_msec() - started
+	stall_stop = false
+	api.child_entered_tree.disconnect(capture)
+	check(timeouts == [20.0, 3.0, 3.0], "Only stopped reports and encoding cleanup use the shorter timeout")
+	check(elapsed >= 2500 and elapsed < 6000, "A stalled stop report times out before encoding cleanup")
+	check(last_request.begins_with("DELETE /jellyfin/Videos/ActiveEncodings?") and "PlaySessionId=old-encoding" in last_request, "A timed-out report still releases its own encoding")
+	print("Stalled report and encoding cleanup completed in %d ms" % elapsed)
 	session.queue_free()
 
 func check(condition: bool, message: String) -> void:

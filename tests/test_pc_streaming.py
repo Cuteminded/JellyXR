@@ -81,9 +81,9 @@ def main():
             thread.start()
             try:
                 result = subprocess.run(
-                    [args.godot, *(["--resolution", "640x360", "--rendering-method", "mobile", "--rendering-driver", "vulkan"]
-                                  if args.vulkan else ["--resolution", "640x360", "--rendering-method", "gl_compatibility"]
-                                  if args.opengl else ["--headless"]),
+                    [args.godot, "--resolution", "1536x960",
+                     *(["--rendering-method", "mobile", "--rendering-driver", "vulkan"] if args.vulkan else
+                       ["--rendering-method", "gl_compatibility"] if args.opengl else ["--headless"]),
                      "--xr-mode", "off", "--path", str(project),
                      "--script", "tests/test_pc_video.gd", "--",
                      f"--video=http://127.0.0.1:{server.server_port}/{name}",

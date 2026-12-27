@@ -13,6 +13,7 @@ func _initialize() -> void:
 	call_deferred("capture")
 
 func capture() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	var shell := UiShell.new()
 	root.add_child(shell)
 	shell.set_signed_in(true)

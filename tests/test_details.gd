@@ -69,7 +69,7 @@ func show_details(shell: UiShell, item: Dictionary) -> DetailsView:
 
 func run_checks() -> void:
 	check(load("res://scripts/main.gd").can_instantiate(), "The main screen must compile with the new details view.")
-	root.size = Vector2i(1536, 960)
+	root.size = ViewingWorld.MENU_SIZE
 	var shell := UiShell.new()
 	root.add_child(shell)
 	shell.set_signed_in(true)
@@ -109,15 +109,12 @@ func run_checks() -> void:
 	if "--capture" in OS.get_cmdline_user_args():
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("res://dist/details-versions-preview.png")
-	for width in [1280, 960]:
-		root.size.x = width
-		await settle()
-		check(view.body.size.x <= view.scroll.size.x, "Details must fit the available width at %d pixels." % width)
-		check(view.title_label.get_global_rect().end.x <= view.scroll.get_global_rect().end.x, "Long titles must not escape the details panel.")
-		check(view.play_from_start_button.get_global_rect().end.x <= view.scroll.get_global_rect().end.x, "The restart button fits narrow details panels.")
-		check(view.version_button.get_global_rect().end.x <= view.scroll.get_global_rect().end.x, "Choose version fits narrow details panels.")
-		check(view.favourite_control.button.get_global_rect().end.x <= view.scroll.get_global_rect().end.x, "The favourite action fits narrow details panels.")
-	root.size.x = 1536
+	check(view.body.size.x <= view.scroll.size.x, "Details fit the available width.")
+	var right_edge := view.scroll.get_global_rect().end.x
+	check(view.title_label.get_global_rect().end.x <= right_edge, "Long titles stay inside the details panel.")
+	check(view.play_from_start_button.get_global_rect().end.x <= right_edge, "The restart button fits the details panel.")
+	check(view.version_button.get_global_rect().end.x <= right_edge, "Choose version fits the details panel.")
+	check(view.favourite_control.button.get_global_rect().end.x <= right_edge, "The favourite action fits the details panel.")
 	view = show_details(shell, {"Id": "plain", "Name": "A movie without artwork", "Type": "Movie", "Overview": null, "UserData": null, "Genres": null, "People": null})
 	await settle()
 	check(view.play_button.text == "Play movie", "Unstarted movies must offer Play movie.")

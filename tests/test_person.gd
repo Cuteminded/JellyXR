@@ -41,7 +41,7 @@ func run_checks() -> void:
 	dates.EndDate = "2024-01-01"
 	check(Profile.life_dates(dates, "2026-02-19").Died == "1 January 2024 (age 19)", "Age stops at the date of death.")
 	check(Profile.life_dates({"PremiereDate": null, "EndDate": null}, "2026-02-19").is_empty(), "Missing dates stay hidden.")
-	root.size = Vector2i(1536, 960)
+	root.size = ViewingWorld.MENU_SIZE
 	var shell := UiShell.new()
 	root.add_child(shell)
 	shell.set_signed_in(true)

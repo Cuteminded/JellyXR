@@ -17,7 +17,7 @@ func run_checks() -> void:
 	var feedback := FeedbackProbe.new()
 	root.add_child(feedback)
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(500, 300)
+	viewport.size = ViewingWorld.MENU_SIZE
 	root.add_child(viewport)
 	pointer.viewport = viewport
 	var button := Widgets.button("Open library", func(): activations += 1, viewport)

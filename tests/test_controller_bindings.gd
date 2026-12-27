@@ -26,6 +26,7 @@ func check(condition: bool, message: String = "Controller binding check failed")
 	push_error(message)
 
 func run_checks() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	check_bumper_bindings()
 	var settings := JellyXRSettings.new()
 	var bindings := settings.controller_bindings
@@ -149,8 +150,6 @@ func run_checks() -> void:
 	app.world._controller_button_pressed("grip_click", &"right_hand")
 	check(not app.panel.global_position.is_equal_approx(previous_position), "Remapped recenter moves the menu with the viewer")
 	check_seek_shortcuts(app)
-	app.viewport.get_parent().stretch = false
-	app.viewport.size = Vector2i(1536, 960)
 	app.api.token = "fixture"
 	app.shell.set_signed_in(true)
 	app.navigation.show_settings()
@@ -164,7 +163,7 @@ func run_checks() -> void:
 	controls.binding_buttons["left_hand/by_button"].pressed.emit()
 	for frame in range(2): await process_frame
 	var popup_rect := controls.editor.panel.get_rect()
-	check(Rect2(Vector2.ZERO, Vector2(1536, 960)).encloses(popup_rect), "The first popup opening fits inside the VR viewport")
+	check(app.viewport.get_visible_rect().encloses(popup_rect), "The first popup opening fits inside the VR viewport")
 	check(is_equal_approx(popup_rect.size.y, controls.editor.panel.get_combined_minimum_size().y), "The first popup opening fits its contents without excess height")
 	check(controls.action_buttons["back"].text == "Back 10 seconds")
 	check(controls.action_buttons["forward"].text == "Forward 10 seconds")
@@ -296,12 +295,6 @@ func check_diagram_models() -> void:
 	check(hotspot.get_rect().get_center().is_equal_approx(expected), "Nested mesh transforms place the B target at its projected center")
 	check(hotspot.accessibility_name.contains("B button"), "The profile supplies accessible button names")
 	check_hotspots(right)
-	controls.size.x = 370
-	await process_frame
-	await process_frame
-	check_hotspots(right)
-	var resized := right.diagram_rect.position + projected * right.diagram_rect.size / Vector2(right.model.size)
-	check(not expected.is_equal_approx(resized) and hotspot.get_rect().get_center().is_equal_approx(resized), "Resizing keeps the target on its button")
 	hotspot.pressed.emit()
 	check(controls.selected_key == "right_hand/by_button", "A lone right controller opens its mapping editor")
 	controls.action_buttons["recenter"].pressed.emit()

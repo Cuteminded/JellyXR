@@ -79,7 +79,7 @@ func capture(path: String) -> void:
 	root.get_texture().get_image().save_png(path)
 
 func run_checks() -> void:
-	root.size = Vector2i(1536, 960)
+	root.size = ViewingWorld.MENU_SIZE
 	var shell := UiShell.new()
 	root.add_child(shell)
 	shell.set_signed_in(true)
@@ -150,14 +150,11 @@ func run_checks() -> void:
 	check(browser.episode_list.get_child(1).version_button == null, "Episodes without multiple versions have no version button.")
 	check(browser.episode_list.get_child(1).play_button.text == "Play episode", "Unstarted episodes must offer Play.")
 	await capture("res://dist/episodes-preview.png")
-	for width in [1280, 960]:
-		root.size.x = width
-		await settle()
-		check(first.size.x <= view.scroll.size.x, "Episode cards must fit the available panel width.")
-		check(first.title_label.get_global_rect().end.x <= view.scroll.get_global_rect().end.x, "Episode text must remain inside the panel.")
-		check(is_equal_approx(view.back_button.global_position.y, browser.all_seasons_button.global_position.y) and is_equal_approx(view.back_button.global_position.y, browser.watched_control.button.global_position.y), "All three season navigation buttons share one row.")
-		check(browser.watched_control.get_global_rect().end.x <= view.get_global_rect().end.x, "The season watched action fits the right edge.")
-	root.size.x = 1536
+	check(first.size.x <= view.scroll.size.x, "Episode cards must fit the available panel width.")
+	check(first.title_label.get_global_rect().end.x <= view.scroll.get_global_rect().end.x, "Episode text must remain inside the panel.")
+	var row_y := view.back_button.global_position.y
+	check(is_equal_approx(row_y, browser.all_seasons_button.global_position.y) and is_equal_approx(row_y, browser.watched_control.button.global_position.y), "All three season navigation buttons share one row.")
+	check(browser.watched_control.get_global_rect().end.x <= view.get_global_rect().end.x, "The season watched action fits the right edge.")
 	check(browser.watched_control.button.text == "Mark as watched", "Partly watched seasons offer Mark as watched.")
 	browser.watched_control.button.pressed.emit()
 	await settle()

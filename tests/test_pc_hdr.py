@@ -64,7 +64,7 @@ def main():
                 "zscale=transfer=iec61966-2-1:range=full,format=rgb24")
             run([ffmpeg, "-v", "error", "-i", str(video), "-vf", filters, "-frames:v", "1", "-y", str(reference)])
             command = [str(args.godot.resolve()), "--path", str(project), "--xr-mode", "off", "--audio-driver", "Dummy",
-                            "--rendering-method", "mobile", "--rendering-driver", "vulkan", "--resolution", "640x360",
+                            "--rendering-method", "mobile", "--rendering-driver", "vulkan", "--resolution", "1536x960",
                             "--script", "tests/test_pc_hdr_video.gd", "--", str(video), str(reference), transfer]
             if args.require_d3d11:
                 command.append("--require-d3d11")

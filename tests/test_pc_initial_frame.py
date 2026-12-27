@@ -28,7 +28,7 @@ def main():
             result = subprocess.run(
                 [str(args.godot.resolve()), '--xr-mode', 'off', '--path', str(project),
                  '--rendering-method', 'mobile', '--rendering-driver', 'vulkan',
-                 '--audio-driver', 'Dummy', '--resolution', '640x360',
+                 '--audio-driver', 'Dummy', '--resolution', '1536x960',
                  '--script', str(Path(__file__).with_suffix('.gd')), '--', str(video)],
                 capture_output=True, text=True, timeout=30,
             )

@@ -4,6 +4,7 @@ func _initialize() -> void:
 	call_deferred("capture")
 
 func capture() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.viewport.get_parent().hide()

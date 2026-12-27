@@ -82,8 +82,6 @@ func check(condition: bool, message: String) -> void:
 		push_error(message)
 
 func check_downloads_navigation(app: Node) -> void:
-	var previous_size := root.size
-	root.size = Vector2i(1440, 900)
 	await settle()
 	var motion := InputEventMouseMotion.new()
 	motion.position = app.shell.downloads_button.get_global_rect().get_center()
@@ -106,9 +104,9 @@ func check_downloads_navigation(app: Node) -> void:
 	app.shell.home.pressed.emit()
 	await settle()
 	check(app.page.get_child(0) is LibraryView and app.shell.heading.text == "Home", "Home returns to the library from Downloads")
-	root.size = previous_size
 
 func run_checks() -> void:
+	root.size = ViewingWorld.MENU_SIZE
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
@@ -503,7 +501,6 @@ func run_checks() -> void:
 	var choices: VBoxContainer = version_scroll.get_child(0)
 	check(choices.get_child_count() == 2 and choices.get_child(1).text == "4K director's cut", "The picker shows the server's version names")
 	if "--capture-versions" in OS.get_cmdline_user_args():
-		root.size = Vector2i(1536, 960)
 		app.viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		app.shell.show()
 		await settle()

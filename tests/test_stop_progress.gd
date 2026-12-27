@@ -7,7 +7,9 @@ class FixtureApi extends JellyfinClient:
 	signal release_stop
 	signal release_cleanup
 	signal release_logout
+	signal release_open
 	var hold_cleanup := false
+	var hold_open := false
 	var reports: Array[Dictionary] = []
 	var hold_stop := false
 
@@ -15,10 +17,12 @@ class FixtureApi extends JellyfinClient:
 		reports.append({"path": path, "method": method, "body": body.duplicate(true)})
 		if hold_stop and path == "/Sessions/Playing/Stopped": await release_stop
 		if hold_cleanup and method == HTTPClient.METHOD_DELETE: await release_cleanup
+		if hold_open and path.ends_with("/PlaybackInfo"): await release_open
 		if path == "/Sessions/Logout": await release_logout
 		await get_tree().process_frame
 		if path.ends_with("/PlaybackInfo"):
-			return {"ok": true, "data": {"PlaySessionId": "replacement", "MediaSources": [{"Id": "new-source", "SupportsDirectPlay": true}]}}
+			var source := {"Id": body.get("MediaSourceId", "new-source"), "SupportsDirectPlay": true, "TranscodingUrl": "/new.m3u8"}
+			return {"ok": true, "data": {"PlaySessionId": "replacement", "MediaSources": [source]}}
 		return {"ok": true, "data": {}}
 
 class FixtureVideo extends VideoBackend:
@@ -61,6 +65,7 @@ func run_checks() -> void:
 	await check_progress(app, api, video)
 	await check_overlapping_stop(app, api)
 	await check_error_cleanup(app, api, video)
+	await check_background_cleanup(api)
 	await check_sign_out(app, api)
 	app.queue_free()
 	await process_frame
@@ -121,21 +126,30 @@ func check_concurrent_stops(app: Node, api: FixtureApi) -> void:
 
 func check_interrupted_restarts(app: Node, api: FixtureApi) -> void:
 	api.hold_cleanup = true
+	api.hold_open = true
 	for recovery in [false, true]:
 		api.reports.clear()
 		app.playback.state = app.playback.PlaybackState.PLAYING
 		app.playback.session.method = "DirectStream"
+		app.playback.session.audio_index = 1
+		app.playback.session.fallback_attempted = false
 		app.playback.session.started = true
 		if recovery: app.playback.video_failed("Decoder rejected stream")
 		else: app.playback.select_audio(2)
+		check(api.reports.size() == 2 and api.reports[0].path.ends_with("/Stopped") and api.reports[1].path.ends_with("/PlaybackInfo"), "Negotiation starts while the old stopped report is pending")
+		check(api.reports[0].body.AudioStreamIndex == 1 and api.reports[1].body.AudioStreamIndex == (1 if recovery else 2), "The old stop report keeps the previous audio track")
 		await process_frame
 		var finished := []
 		record_stop(app, finished)
-		check(finished.is_empty() and api.reports.size() == 2, "Stop waits for the interrupted stream's encoding cleanup")
+		check(finished.is_empty() and api.reports.size() == 3 and api.reports.back().method == HTTPClient.METHOD_DELETE, "Stop waits for the interrupted stream's encoding cleanup")
+		api.release_open.emit()
+		await process_frame
+		check(not app.playback.active and finished.is_empty(), "A cancelled negotiation cannot reopen the decoder while cleanup is pending")
 		api.release_cleanup.emit()
 		await process_frame
-		check(finished.size() == 1 and api.reports.size() == 2, "The cancelled restart cannot reopen playback after cleanup")
+		check(finished.size() == 1 and api.reports.size() == 3, "The cancelled restart cannot reopen playback after cleanup")
 	api.hold_cleanup = false
+	api.hold_open = false
 
 func check_progress(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
 	api.reports.clear()
@@ -168,14 +182,19 @@ func check_overlapping_stop(app: Node, api: FixtureApi) -> void:
 	app._start({"Id": "superseded"})
 	app.playback.session.report("Stopped")
 	app.playback.session.report("Progress")
-	check(api.reports.size() == 1 and not app.playback.session.started, "Pending stop prevents duplicate stops and progress")
+	var events := api.reports.filter(func(request: Dictionary): return request.path.begins_with("/Sessions/Playing"))
+	check(events.size() == 1 and events[0].path.ends_with("/Stopped") and not app.playback.session.started, "Pending stop prevents duplicate stops and progress")
 	await app._start({"Id": "latest"})
+	check(app.playback.ready and app.playback.session.item.Id == "latest", "The replacement decoder starts before the old stop report finishes")
+	check(not api.reports.any(func(request: Dictionary): return request.path == "/Sessions/Playing"), "The next Playing report waits for the old Stopped report")
 	api.release_stop.emit()
 	api.hold_stop = false
 	for frame in range(6): await process_frame
 	check(app.playback.session.item.Id == "latest" and app.playback.session.started and app.playback.ready, "A delayed stop cannot replace or close a newer stream")
 	var cleanup := api.reports.filter(func(request: Dictionary): return request.method == HTTPClient.METHOD_DELETE)
 	check(cleanup.size() == 1 and "PlaySessionId=session" in cleanup[0].path, "Cleanup targets the old transcode even after direct playback starts")
+	var playing := api.reports.filter(func(request: Dictionary): return request.path == "/Sessions/Playing")
+	check(playing.size() == 1 and playing[0].body.ItemId == "latest", "Only the new stream starts reporting after the old stop completes")
 
 func check_error_cleanup(app: Node, api: FixtureApi, video: FixtureVideo) -> void:
 	api.reports.clear()
@@ -190,6 +209,38 @@ func check_error_cleanup(app: Node, api: FixtureApi, video: FixtureVideo) -> voi
 	check(not app.playback.quality_pending and app.playback.subtitles.delay_ms == 0, "Failure clears queued quality and subtitle timing")
 	check(api.reports.size() == 1 and api.reports[0].body.PositionTicks == 23450000, "Failure reports the final position once")
 
+func check_background_cleanup(api: FixtureApi) -> void:
+	var session := PlaybackSession.new()
+	root.add_child(session)
+	session.api = api
+	api.hold_stop = true
+	for scenario in ["new", "reused", "other account"]:
+		api.reports.clear()
+		session.item = {"Id": "old"}
+		session.source = {"Id": "old-source"}
+		session.session_id = "previous"
+		session.method = "Transcode"
+		session.started = true
+		session.finish_reporting()
+		session.item = {"Id": "new"}
+		session.source = {"Id": "new-source"}
+		session.session_id = "previous" if scenario == "reused" else "new"
+		session.report("Playing")
+		session.report("Progress")
+		if scenario == "other account": api.token = "different-account"
+		check(api.reports.size() == 1, "Playback announcements cannot overtake the stop report")
+		api.release_stop.emit()
+		await session.wait_for_cleanup()
+		await process_frame
+		var removed := api.reports.filter(func(request: Dictionary): return request.method == HTTPClient.METHOD_DELETE)
+		check(removed.size() == (1 if scenario == "new" else 0), "Late cleanup respects the active stream and account in scenario " + scenario)
+		if scenario == "other account":
+			check(api.reports.size() == 1, "A new account never receives queued reports from the old account")
+		else:
+			check(api.reports[1].body.ItemId == "new" and api.reports[1].body.MediaSourceId == "new-source", "The replacement announces its own identity")
+	api.hold_stop = false
+	session.queue_free()
+
 func check_sign_out(app: Node, api: FixtureApi) -> void:
 	app.auth.session_store = FixtureStore.new()
 	api.token = "fixture"
@@ -199,7 +250,9 @@ func check_sign_out(app: Node, api: FixtureApi) -> void:
 	await process_frame
 	api.reports.clear()
 	api.hold_stop = true
-	app._stop(false)
+	api.hold_cleanup = true
+	app.playback.session.method = "Transcode"
+	await app.playback.stop(app.playback.StopReason.REPLACE)
 	app._sign_out()
 	app._sign_out()
 	check(not app.shell.signed_in and not app.shell.rail.visible, "Sign-out immediately disables authenticated controls")
@@ -210,10 +263,13 @@ func check_sign_out(app: Node, api: FixtureApi) -> void:
 	check(api.reports.size() == 1 and not app.shell.signed_in, "Navigation and playback are blocked while stopping")
 	api.release_stop.emit()
 	for frame in range(4): await process_frame
-	check(api.reports.size() == 2 and api.reports.back().path == "/Sessions/Logout", "Only one logout follows the stopped report")
+	check(api.reports.size() == 2 and api.reports.back().method == HTTPClient.METHOD_DELETE, "Sign-out waits for background encoding cleanup")
+	api.release_cleanup.emit()
+	for frame in range(4): await process_frame
+	check(api.reports.size() == 3 and api.reports.back().path == "/Sessions/Logout", "Only one logout follows encoding cleanup")
 	app._start({"Id": "late"})
 	app.navigation.show_library()
-	check(api.reports.size() == 2 and not app.playback.active, "Logout keeps playback and browsing blocked until completion")
+	check(api.reports.size() == 3 and not app.playback.active, "Logout keeps playback and browsing blocked until completion")
 	api.release_logout.emit()
 	for frame in range(4): await process_frame
 	check(api.token.is_empty() and not app.shell.signed_in and not app.navigation.libraries_loaded, "Logout leaves a clean login page")
