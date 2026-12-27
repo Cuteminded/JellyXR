@@ -45,6 +45,7 @@ func run_checks() -> void:
 	var migrated := JellyXRSettings.new()
 	migrated.load_settings(legacy_path)
 	check(migrated.desktop_preview, "Existing settings keep the desktop preview enabled.")
+	check(migrated.menu_sounds, "Existing settings keep menu clicks enabled.")
 	check(migrated.fixed_screen_mode == "fit", "Existing settings keep the whole picture on fixed screens.")
 	check(migrated.room_lighting == 100.0, "Existing settings preserve full room lighting.")
 	check(migrated.screen_lighting == 0.0, "Screen lighting defaults to off when no value was saved.")
@@ -64,6 +65,7 @@ func run_checks() -> void:
 	check(not settings.follow_screen, "Screen following is off by default.")
 	settings.follow_screen = true
 	settings.desktop_preview = false
+	settings.menu_sounds = false
 	settings.playback_mode = "original"
 	settings.transcode_resolution = 1440
 	settings.transcode_max_fps = 60
@@ -80,6 +82,7 @@ func run_checks() -> void:
 	check(restored.screen_lighting == 35.0, "Screen lighting is saved independently.")
 	check(restored.follow_screen, "Screen following survives a restart.")
 	check(not restored.desktop_preview, "Turning off the desktop preview survives a restart.")
+	check(not restored.menu_sounds, "Muting menu sounds survives a restart.")
 	check(restored.playback_mode == "original", "Playback preference survives a restart.")
 	check(restored.transcode_resolution == 1440, "The 2K transcoding preference survives a restart.")
 	check(restored.transcode_max_fps == 60, "The transcoding frame rate limit survives a restart.")
@@ -381,7 +384,7 @@ func run_checks() -> void:
 	view.navigation_buttons[SettingsView.INFO_SECTION].pressed.emit()
 	check(not controls.editor.visible, "Leaving Controls dismisses its popup")
 	var info := view.sections[SettingsView.INFO_SECTION]
-	check(info.visible and not view.sections[SettingsView.APP_SECTION].visible and view.section_heading.text == "Info", "Info is reachable from the settings sidebar")
+	check(info.visible and not view.sections[SettingsView.GENERAL_SECTION].visible and view.section_heading.text == "Info", "Info is reachable from the settings sidebar")
 	var info_text: Array[String] = []
 	for label in info.find_children("*", "Label", true, false):
 		info_text.append(label.text)
@@ -422,32 +425,51 @@ func run_checks() -> void:
 
 func check_app_settings(view: SettingsView, fixture: FixtureSettings) -> void:
 	var before := fixture.saves
-	var button := view.navigation_buttons[SettingsView.APP_SECTION]
-	check(button.visible, "All platforms show App in the sidebar")
-	check(button.get_index() == view.navigation_buttons[5].get_index() + 1, "App follows Controls")
-	check(button.get_index() + 1 == view.navigation_buttons[SettingsView.INFO_SECTION].get_index(), "Info follows App")
+	var button := view.navigation_buttons[SettingsView.GENERAL_SECTION]
+	check(button.visible and button.text == "General", "All platforms show General in the sidebar")
+	check(button.get_index() == view.navigation_buttons[5].get_index() + 1, "General follows Controls")
+	check(button.get_index() + 1 == view.navigation_buttons[SettingsView.INFO_SECTION].get_index(), "Info follows General")
 	button.button_pressed = true
 	button.pressed.emit()
-	var app := view.sections[SettingsView.APP_SECTION]
-	check(app.visible and not view.sections[5].visible and view.section_heading.text == "App", "App opens from the sidebar")
-	check(fixture.saves == before, "Opening App does not save settings")
+	var app := view.sections[SettingsView.GENERAL_SECTION]
+	check(app.visible and not view.sections[5].visible and view.section_heading.text == "General", "General opens from the sidebar")
+	check(fixture.saves == before, "Opening General does not save settings")
 	var capture_app := "--capture-app" in OS.get_cmdline_user_args()
 	if capture_app or "--capture" in OS.get_cmdline_user_args(): await capture("settings-app")
+	var sounds := app.find_children("*", "CheckButton", true, false)[0] as CheckButton
+	check(sounds.text == "Menu sounds" and sounds.button_pressed, "Menu sounds start enabled")
+	sounds.button_pressed = false
+	check(not fixture.menu_sounds and fixture.saves == before + 1, "General saves changes to menu sounds")
+	before = fixture.saves
 	if not OS.has_feature("pc"):
 		check_standalone_preview(app)
 		return
-	var standalone := VBoxContainer.new()
-	view._build_app(standalone, false)
+	var standalone := preload("res://scripts/ui/app_settings.gd").new()
+	standalone.settings = fixture
+	standalone.desktop_preview_available = false
+	view.app_controls.hide()
+	app.add_child(standalone)
 	check_standalone_preview(standalone)
-	standalone.free()
 	check(fixture.desktop_preview and fixture.saves == before, "Showing the disabled switch preserves the saved preference")
+	if capture_app:
+		await capture("settings-app-standalone")
+		standalone.reset_button.pressed.emit()
+		await capture("settings-app-reset")
+		var motion := InputEventMouseMotion.new()
+		motion.position = standalone.confirm_button.get_global_rect().get_center()
+		motion.global_position = motion.position
+		root.push_input(motion, true)
+		await capture("settings-app-reset-hover")
+		check(standalone.confirm_button.is_hovered(), "The pointer hovers over Reset all")
+	standalone.free()
+	view.app_controls.show()
 	var toggle := desktop_preview_switch(app)
 	check(toggle != null and not toggle.disabled and toggle.button_pressed, "Desktop preview is enabled by default on PC")
 	if toggle == null: return
 	var world := ViewingWorld.new()
 	world.settings = fixture
 	root.add_child(world)
-	view.desktop_preview_changed.connect(world.apply_desktop_preview)
+	view.app_controls.desktop_preview_changed.connect(world.apply_desktop_preview)
 	toggle.button_pressed = false
 	check(not fixture.desktop_preview and fixture.saves == before + 1, "Disabling the preview saves the choice")
 	check(world.desktop_blank == null, "Browsing without a headset keeps the desktop window usable")

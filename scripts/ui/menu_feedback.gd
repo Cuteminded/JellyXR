@@ -2,6 +2,7 @@ class_name MenuFeedback
 extends Node
 
 var player := AudioStreamPlayer.new()
+var settings: JellyXRSettings
 
 func _ready() -> void:
 	player.stream = _click_sound()
@@ -19,7 +20,10 @@ func _connect_button(node: Node) -> void:
 	if not node is BaseButton: return
 	var button := node as BaseButton
 	button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
-	if not button.pressed.is_connected(_play): button.pressed.connect(_play)
+	if not button.pressed.is_connected(_on_pressed): button.pressed.connect(_on_pressed)
+
+func _on_pressed() -> void:
+	if settings == null or settings.menu_sounds: _play()
 
 func _play() -> void:
 	player.play()

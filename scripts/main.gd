@@ -34,7 +34,9 @@ func _ready() -> void:
 	add_child(api)
 	playback.setup(self, api, settings)
 	_setup_world()
-	add_child(MenuFeedback.new())
+	var feedback := MenuFeedback.new()
+	feedback.settings = settings
+	add_child(feedback)
 	_setup_ui()
 	playback.timeline_changed.connect(_update_timeline)
 	playback.starting.connect(_show_starting_item)
@@ -223,7 +225,16 @@ func _toggle_settings() -> void:
 func _configure_settings(view: SettingsView) -> void:
 	playback.configure_settings(view)
 	display.configure_settings(view)
+	view.app_controls.preferences_reset.connect(_apply_default_settings)
 	view.sign_out.connect(_sign_out)
+
+func _apply_default_settings() -> void:
+	world.apply_desktop_preview()
+	display.change_environment()
+	display.position_screen()
+	shell.refresh_library_visibility(settings)
+	navigation.show_settings(SettingsView.GENERAL_SECTION)
+	playback.settings_changed()
 
 func _toggle_menu() -> void:
 	if not get_viewport().use_xr: return

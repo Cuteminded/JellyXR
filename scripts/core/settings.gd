@@ -38,6 +38,7 @@ var room_lighting := 100.0
 var screen_lighting := 0.0
 var follow_screen := false
 var desktop_preview := true
+var menu_sounds := true
 var server := ""
 var device_id := ""
 var library_sort_by := "SortName"
@@ -59,6 +60,12 @@ func _init() -> void:
 func load_settings(path: String = PATH) -> void:
 	var config := ConfigFile.new()
 	config.load(path)
+	_apply_config(config)
+	if device_id.is_empty():
+		device_id = Crypto.new().generate_random_bytes(16).hex_encode()
+		save(path)
+
+func _apply_config(config: ConfigFile) -> void:
 	controller_bindings.load_config(config)
 	for bindings in controller_profiles.values():
 		bindings.load_config(config)
@@ -77,6 +84,7 @@ func load_settings(path: String = PATH) -> void:
 	room_lighting = clampf(config.get_value("screen", "room_lighting", 100.0), 0.0, 100.0)
 	screen_lighting = clampf(config.get_value("screen", "screen_lighting", 0.0), 0.0, 100.0)
 	desktop_preview = config.get_value("app", "desktop_preview", true) == true
+	menu_sounds = config.get_value("app", "menu_sounds", true) == true
 	server = config.get_value("connection", "server", "")
 	device_id = config.get_value("connection", "device_id", "")
 	library_sort_by = str(config.get_value("library", "sort_by", "SortName"))
@@ -85,7 +93,7 @@ func load_settings(path: String = PATH) -> void:
 	library_sort_order = str(config.get_value("library", "sort_order", "Ascending"))
 	if library_sort_order not in ["Ascending", "Descending"]:
 		library_sort_order = "Ascending"
-	_library_preferences.clear()
+	_library_preferences = {}
 	var saved_libraries: Variant = config.get_value("library", "preferences", {})
 	if saved_libraries is Dictionary:
 		for id in saved_libraries:
@@ -102,9 +110,6 @@ func load_settings(path: String = PATH) -> void:
 	subtitle_color = str(config.get_value("subtitles", "color", "White"))
 	if subtitle_color not in ["White", "Yellow", "Green"]: subtitle_color = "White"
 	subtitle_height = clampf(float(config.get_value("subtitles", "height", 0.18)), 0.1, 0.8)
-	if device_id.is_empty():
-		device_id = Crypto.new().generate_random_bytes(16).hex_encode()
-		save(path)
 
 func screen_height_offset() -> float:
 	return height + SCREEN_HEIGHT_ORIGIN
@@ -139,7 +144,20 @@ func reset_screen() -> void:
 	for key in SCREEN_KEYS:
 		set(key, defaults.get(key))
 
+func reset_preferences(path: String = PATH) -> Error:
+	var previous := _config()
+	var defaults := JellyXRSettings.new()
+	defaults.server = server
+	defaults.device_id = device_id
+	_apply_config(defaults._config())
+	var result := save(path)
+	if result != OK: _apply_config(previous)
+	return result
+
 func save(path: String = PATH) -> Error:
+	return _config().save(path)
+
+func _config() -> ConfigFile:
 	var config := ConfigFile.new()
 	controller_bindings.save_config(config)
 	for bindings in controller_profiles.values():
@@ -153,6 +171,7 @@ func save(path: String = PATH) -> Error:
 	config.set_value("screen", "screen_lighting", screen_lighting)
 	config.set_value("screen", "follow_screen", follow_screen)
 	config.set_value("app", "desktop_preview", desktop_preview)
+	config.set_value("app", "menu_sounds", menu_sounds)
 	config.set_value("connection", "server", server)
 	config.set_value("connection", "device_id", device_id)
 	config.set_value("library", "sort_by", library_sort_by)
@@ -164,5 +183,5 @@ func save(path: String = PATH) -> Error:
 	config.set_value("subtitles", "size", subtitle_size)
 	config.set_value("subtitles", "color", subtitle_color)
 	config.set_value("subtitles", "height", subtitle_height)
-	return config.save(path)
+	return config
 

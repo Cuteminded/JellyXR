@@ -389,7 +389,7 @@ func return_to_title(item: Dictionary, refresh: bool = false) -> void:
 func settings_open() -> bool:
 	return page.get_children().any(func(child: Node): return child is SettingsView)
 
-func show_settings() -> void:
+func show_settings(section: int = 0) -> void:
 	if api.token.is_empty() or not shell.signed_in: return
 	_preserve_browsing_page()
 	panel.show()
@@ -407,6 +407,7 @@ func show_settings() -> void:
 	shell.set_status("")
 	view.status.connect(shell.set_status)
 	page.add_child(view)
+	if section != 0: view._show_section(section)
 
 func _preserve_browsing_page() -> void:
 	for child in page.get_children():

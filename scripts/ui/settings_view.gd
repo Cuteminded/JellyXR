@@ -1,23 +1,21 @@
 class_name SettingsView
-extends VBoxContainer
+extends "res://scripts/ui/settings_controls.gd"
 
 signal screen_shape_changed
 signal screen_offset_changed(offset: Vector3)
 signal screen_reset
 signal screen_follow_changed
-signal desktop_preview_changed
 signal subtitle_appearance_changed
 signal environment_changed
 signal playback_changed
 signal library_changed
 signal retry_libraries_requested
-signal status(message: String)
 signal sign_out
 
 var subtitles: SubtitleTrack
 var subtitle_timing_enabled := false
 var subtitle_controls: SubtitleSettings
-var settings: JellyXRSettings
+var app_controls := preload("res://scripts/ui/app_settings.gd").new()
 var original_playback_available := true
 var api: JellyfinClient
 var profile_icon: TextureRect
@@ -52,8 +50,8 @@ var library_popup: LibrarySettingsPopup
 var library_hidden_labels: Dictionary = {}
 
 const LibrarySettingsPopup = preload("res://scripts/ui/library_settings_popup.gd")
-const SECTION_TITLES := ["Library", "Screen", "Environment", "Playback", "Subtitles", "Controls", "App", "Info", "Account"]
-const APP_SECTION := 6
+const SECTION_TITLES := ["Library", "Screen", "Environment", "Playback", "Subtitles", "Controls", "General", "Info", "Account"]
+const GENERAL_SECTION := 6
 const INFO_SECTION := 7
 const ACCOUNT_SECTION := 8
 const SECTION_ICONS := [
@@ -104,7 +102,9 @@ func _ready() -> void:
 	_card(sections[4], "Subtitle appearance and timing").add_child(subtitle_controls)
 	subtitle_controls.refresh()
 	_build_controller_rebinding(sections[5])
-	_build_app(sections[APP_SECTION], OS.has_feature("pc"))
+	app_controls.settings = settings
+	app_controls.status.connect(status.emit)
+	sections[GENERAL_SECTION].add_child(app_controls)
 	_build_info(sections[INFO_SECTION])
 	_build_account(sections[ACCOUNT_SECTION])
 	resized.connect(_adapt_columns)
@@ -145,34 +145,6 @@ func _show_section(index: int) -> void:
 	scroll.scroll_vertical = 0
 	if index == INFO_SECTION: _refresh_hardware_info()
 	if index == ACCOUNT_SECTION: _load_account_photo()
-
-func _card(parent: VBoxContainer, title: String = "") -> VBoxContainer:
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Widgets.surface(Color("162133"), 20, 20))
-	parent.add_child(panel)
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 12)
-	panel.add_child(body)
-	if not title.is_empty(): Widgets.label(title, body, 26)
-	return body
-
-func _style_control(control: Button) -> void:
-	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
-		var color := Color("202a3d")
-		if state in ["hover", "disabled"]: color = Color("34435b")
-		if state in ["pressed", "hover_pressed"]: color = Widgets.SELECTED_BUTTON_COLOR
-		if state == "focus": color = Color(0, 0, 0, 0)
-		var style := Widgets.surface(color, 12, 12)
-		if state in ["hover", "hover_pressed", "focus"]:
-			style.set_border_width_all(3)
-			style.border_color = Color("6de3cf")
-		control.add_theme_stylebox_override(state, style)
-	control.add_theme_color_override("font_disabled_color", Color("8793a8"))
-
-func _hint(message: String, parent: Node) -> void:
-	var label := Widgets.label(message, parent, 18)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_color_override("font_color", Color("a4aec0"))
 
 func _build_library(parent: VBoxContainer) -> void:
 	var library_card := _card(parent, "Library settings")
@@ -277,18 +249,6 @@ func _build_controller_rebinding(parent: VBoxContainer) -> void:
 
 func _save_controller_bindings() -> void:
 	controller_controls.show_save_result(_save())
-
-func _build_app(parent: VBoxContainer, desktop_preview_available: bool) -> void:
-	var card := _card(parent)
-	var toggle := _switch(card, "Desktop window preview", desktop_preview_available and settings.desktop_preview)
-	if not desktop_preview_available:
-		toggle.disabled = true
-		_hint("Desktop preview is only available when you run jellyXR on a PC.", card)
-		return
-	toggle.toggled.connect(func(enabled: bool):
-		settings.desktop_preview = enabled
-		desktop_preview_changed.emit()
-		_save())
 
 func _build_account(parent: VBoxContainer) -> void:
 	var card := _card(parent, "Jellyfin account")
@@ -459,27 +419,6 @@ func _build_transcode_fps(parent: VBoxContainer) -> void:
 			func(): settings.transcode_max_fps = fps; _save_playback())
 	_hint("Applies when Automatic or Transcoded converts the video.", parent)
 
-func _choice_row(parent: VBoxContainer) -> HFlowContainer:
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 12)
-	row.add_theme_constant_override("v_separation", 12)
-	parent.add_child(row)
-	return row
-
-func _choice(title: String, selected: bool, group: ButtonGroup, parent: Node, action: Callable) -> CheckBox:
-	var choice := CheckBox.new()
-	choice.text = title
-	choice.accessibility_name = title
-	choice.button_group = group
-	choice.button_pressed = selected
-	choice.custom_minimum_size = Vector2(0, 56)
-	choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	choice.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_style_control(choice)
-	choice.pressed.connect(action)
-	parent.add_child(choice)
-	return choice
-
 func _build_screen(parent: VBoxContainer) -> void:
 	_build_screen_position(parent)
 	var card := _card(parent, "Picture size on fixed screens")
@@ -553,16 +492,6 @@ func _passthrough_description() -> String:
 		return "See your room around the screen. Change its size and position in Screen settings."
 	return "Passthrough is unavailable with your current VR setup."
 
-func _switch(parent: VBoxContainer, title: String, enabled: bool) -> CheckButton:
-	var toggle := CheckButton.new()
-	toggle.text = title
-	toggle.accessibility_name = toggle.text
-	toggle.button_pressed = enabled
-	toggle.custom_minimum_size.y = 56
-	_style_control(toggle)
-	parent.add_child(toggle)
-	return toggle
-
 func _build_follow_switch(parent: VBoxContainer) -> void:
 	follow_switch = _switch(parent, "Follow your movement", settings.follow_screen)
 	follow_switch.toggled.connect(func(enabled: bool):
@@ -585,11 +514,6 @@ func _rebuild_screen() -> void:
 		child.queue_free()
 	_build_screen(section)
 	_adapt_columns()
-
-func _save() -> Error:
-	var result := settings.save()
-	status.emit("" if result == OK else "Could not save settings. Check available storage and try again.")
-	return result
 
 func _adapt_columns() -> void:
 	var content_width := scroll.size.x - 40

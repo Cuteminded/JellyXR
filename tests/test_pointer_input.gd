@@ -15,6 +15,7 @@ func _initialize() -> void:
 
 func run_checks() -> void:
 	var feedback := FeedbackProbe.new()
+	feedback.settings = JellyXRSettings.new()
 	root.add_child(feedback)
 	var viewport := SubViewport.new()
 	viewport.size = ViewingWorld.MENU_SIZE
@@ -60,6 +61,13 @@ func run_checks() -> void:
 	sample(0.7)
 	check(activations == 4 and feedback.clicks == 4, "Disabled buttons do not activate or play click feedback")
 	pointer.cancel()
+	button.disabled = false
+	feedback.settings.menu_sounds = false
+	button.pressed.emit()
+	check(activations == 5 and feedback.clicks == 4, "Disabling menu sounds keeps button actions working")
+	feedback.settings.menu_sounds = true
+	button.pressed.emit()
+	check(feedback.clicks == 5, "Enabling menu sounds restores feedback on existing buttons")
 	check(not pointer.hovering, "Cancellation clears viewport hover")
 	var aim := PointerAim.new()
 	aim.update(Vector2(100, 70), 0.016, false)
