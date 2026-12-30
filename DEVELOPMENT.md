@@ -1,21 +1,22 @@
 # Development
 
-jellyXR uses Godot 4.7.2 and OpenXR. Install Godot and its matching export templates before building. Run the commands below from the project root, with `godot` on your `PATH`.
+Install Godot 4.7.2 and its matching export templates. Add `godot` to your `PATH` and run commands from the project root.
 
 Build the native video plugin for your platform before importing the project. Close jellyXR before rebuilding the plugin.
 
-## Build the Quest APK
+## Build the Quest APKs
 
-### Requirements
+1. Install JDK 17, Android SDK platforms 35 and 36, and Android SDK Build Tools 36.1.0. Accept the Android SDK licenses.
+2. Set the Android SDK and Java SDK paths in Godot's editor settings.
+3. Select **Project > Install Android Build Template**.
 
-- JDK 17.
-- Android SDK platforms 35 and 36, with build tools 36.1.0.
+Both scripts build the Android video plugin and export `dist/JellyXR-android.apk` and `dist/JellyXR-quest1.apk`. Use the same signing key as GitHub Actions to keep local and release builds compatible for updates.
 
-Set the Android SDK and Java SDK paths in Godot's editor settings, accept the Android SDK licences, and select **Project > Install Android Build Template**.
+The scripts download and verify Godot OpenXR Vendors for Quest passthrough. Godot's Gradle wrapper downloads Gradle 9.9.4 on the first build.
 
-Both build scripts configure Godot's wrapper to use Gradle 9.9.4 for the video plugin and APK exports. The wrapper downloads Gradle on first use.
+### Release builds on Linux
 
-On Linux, install `curl`, `unzip`, and `sha256sum`, then run:
+Install `curl`, `unzip`, and `sha256sum`. Run these commands in Bash.
 
 ```sh
 export JAVA_HOME='/path/to/jdk-17'
@@ -27,118 +28,139 @@ export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD
 GODOT='/path/to/godot' bash tools/build-android.sh
 ```
 
-Omit `GODOT` if Godot is on your `PATH`. The script also accepts `ANDROID_SDK_ROOT` when `ANDROID_HOME` is unset.
+Omit `GODOT` if `godot` is on your `PATH`. The script uses `ANDROID_SDK_ROOT` if `ANDROID_HOME` is unset.
 
-On Windows, use PowerShell:
+### Debug builds on Windows
 
-The PowerShell script exports debug APKs signed with the `Cuteminded` key. Place the release keystore at `.signing/jellyxr-release.keystore` and its password at `.signing/release-password.txt`, or pass `-SigningKeystore` and `-SigningPasswordFile` to use other paths. These files are ignored by Git. Use the same key as GitHub Actions to keep local and release APK updates compatible.
+The PowerShell script signs debug APKs with the debug key. Save the release keystore as `.signing/jellyxr-release.keystore` and its password as `.signing/release-password.txt`. Git ignores both files. To use different paths, pass `-SigningKeystore` and `-SigningPasswordFile`.
 
 ```powershell
 ./tools/build-android.ps1 -Godot 'C:/tools/godot.exe' -AndroidSdk 'C:/tools/android-sdk' -JavaHome 'C:/tools/jdk-17'
 ```
 
-The scripts build the Android plugin and export `dist/JellyXR-android.apk`. They download and verify Godot OpenXR Vendors for Quest passthrough support.
-
 ## Build on Windows
 
-Install Python 3.12, then build the PC plugin and export the app:
+Install Python 3.12 with `pip`. Make sure `python` and `tar` are on your `PATH`. The build scripts download the compiler, Godot source, and LGPL playback libraries into `build/desktop`.
+
+In PowerShell, build the plugin and the custom Godot template that the Windows release preset requires.
 
 ```powershell
-./tools/build-pc-video.ps1 -Python 'C:/path/to/python.exe'
-New-Item -ItemType Directory -Force dist/windows
+$python = (Get-Command python).Source
+./tools/build-pc-video.ps1 -Python $python
+./tools/build-godot-windows-video.ps1 -Python $python -Jobs 4
 godot --headless --xr-mode off --path . --editor --import --quit
+New-Item -ItemType Directory -Force dist/windows | Out-Null
 godot --headless --xr-mode off --path . --export-release 'Windows' dist/windows/jellyxr.exe
 ```
 
-The plugin script downloads pinned build tools and LGPL playback libraries into `build/desktop`, verifies their checksums, and generates `addons/jellyxr_mpv`. It checks the loaded library configurations and writes `build/desktop/library-report.json`. You do not need a system-wide compiler installation.
+The scripts write the plugin to `addons/jellyxr_mpv` and the template to `build/desktop/templates/godot-video.windows.x86_64.exe`.
 
-The output is in `dist/windows`. Keep all exported files together. Copy `build/desktop/licenses` and `build/desktop/library-report.json` into that folder. Verify the exported DLLs with `tools/inspect-playback-libraries.py`, following the [Windows workflow](.github/workflows/build-windows.yml). See [Licensing](LICENSING.md) for redistribution requirements.
+In the same PowerShell session, copy the licenses and generate a report for the exported DLLs.
+
+```powershell
+Copy-Item build/desktop/licenses dist/windows/ -Recurse -Force
+Copy-Item build/desktop/templates/godot-license.txt, build/desktop/templates/godot-copyright.txt dist/windows/licenses/ -Force
+& $python tools/inspect-playback-libraries.py --bin-directory dist/windows --output dist/windows/library-report.json
+```
+
+Keep all files in `dist/windows` together. See [Licensing](LICENSING.md) for redistribution requirements.
 
 ## Build on Linux x64 or ARM64
 
-Build natively on the target architecture with CMake 3.24 or newer. On Ubuntu 24.04, install the dependencies and build the PC plugin:
+Build natively on the target architecture with CMake 3.24 or newer. On Ubuntu 24.04, install these packages for the video plugin and the custom Godot VAAPI template.
 
 ```sh
-sudo apt-get install build-essential cmake pkg-config python3 curl unzip libmpv-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev
-bash tools/build-pc-video.sh
-godot --headless --xr-mode off --path . --editor --import --quit
+sudo apt-get update
+sudo apt-get install --no-install-recommends build-essential cmake pkg-config python3 scons curl unzip \
+    libmpv-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libva-dev libdrm-dev libvulkan-dev \
+    libpulse-dev libasound2-dev libegl1-mesa-dev libgl1-mesa-dev libx11-dev libxi-dev libxrandr-dev \
+    libxinerama-dev libxcursor-dev libwayland-dev wayland-protocols libxkbcommon-dev libdbus-1-dev \
+    libfontconfig1-dev libspeechd-dev
 ```
 
-The script detects x64 or ARM64 and generates `addons/jellyxr_mpv`. By default it uses the installed libmpv and FFmpeg development packages. FFmpeg 6 or newer is required. The Linux plugin uses the host C++ runtime for compatibility with graphics drivers.
-
-Export for x64:
+Both packages use the same template. Build it once and stay in the same shell so `ARCH` and `EXPORT_PRESET` remain set.
 
 ```sh
-mkdir -p dist/linux-x86_64
-godot --headless --xr-mode off --path . --export-release 'Linux x64' dist/linux-x86_64/jellyxr.x86_64
+case "$(uname -m)" in
+    x86_64) ARCH=x86_64; EXPORT_PRESET='Linux x64' ;;
+    aarch64|arm64) ARCH=arm64; EXPORT_PRESET='Linux ARM64' ;;
+esac
+bash tools/build-godot-vaapi.sh "$PWD" "$PWD/build/linux/godot-vaapi/$ARCH" "$PWD/build/linux/godot-vaapi-source" "$ARCH"
 ```
 
-Export for ARM64:
+If the template build fails, check `build/linux/godot-vaapi/<arch>/godot-build.log`.
 
-```sh
-mkdir -p dist/linux-arm64
-godot --headless --xr-mode off --path . --export-release 'Linux ARM64' dist/linux-arm64/jellyxr.arm64
-```
-
-Keep the executable and native decoder `.so` file together.
+Choose either package below. Both builds overwrite the plugin in `addons/jellyxr_mpv` before importing the project.
 
 ### Package a build with system libraries
 
-Package the exported app without bundling playback libraries:
+The tar archive requires libmpv with API version 2 and FFmpeg 6 or newer on the host.
 
 ```sh
-cp -r build/linux/x86_64/licenses dist/linux-x86_64/
-cp LICENSE dist/linux-x86_64/licenses/jellyxr.txt
-cp LICENSING.md dist/linux-x86_64/licenses/
-tar -czf dist/JellyXR-linux-x86_64.tar.gz -C dist/linux-x86_64 .
+bash tools/build-pc-video.sh
+godot --headless --xr-mode off --path . --editor --import --quit
+output="dist/linux-$ARCH"
+mkdir -p "$output"
+godot --headless --xr-mode off --path . --export-release "$EXPORT_PRESET" "$output/jellyxr.$ARCH"
+chmod +x "$output/jellyxr.$ARCH"
+cp -r "build/linux/$ARCH/licenses" "$output/"
+cp LICENSE "$output/licenses/jellyxr.txt"
+cp LICENSING.md "$output/licenses/"
+tar -czf "dist/JellyXR-linux-$ARCH.tar.gz" -C "$output" .
 ```
 
-The target system supplies libmpv and FFmpeg. The workflow uploads this as `JellyXR-linux-<arch>-system-libs`.
+Keep the executable and the decoder's `.so` file together when you unpack the archive.
 
 ### Package an AppImage
 
-The AppImage uses pinned LGPL playback libraries. Install the additional source-build dependencies listed in the [Linux AppImage workflow](.github/workflows/build-linux-appimage.yml), including `meson`, `ninja-build`, `nasm`, `patch`, and `patchelf`. Build and export into a separate folder:
+The AppImage bundles its playback libraries. Install the extra dependencies and use `--lgpl` to build the pinned versions from source.
 
 ```sh
+sudo apt-get install --no-install-recommends patch patchelf meson ninja-build nasm libass-dev libplacebo-dev \
+    libgnutls28-dev libdav1d-dev libluajit-5.1-dev file desktop-file-utils
 bash tools/build-pc-video.sh --lgpl
-mkdir -p dist/linux-x86_64-lgpl
-godot --headless --xr-mode off --path . --export-release 'Linux x64' dist/linux-x86_64-lgpl/jellyxr.x86_64
-cp -r build/linux/x86_64-lgpl/licenses dist/linux-x86_64-lgpl/
-cp LICENSE dist/linux-x86_64-lgpl/licenses/jellyxr.txt
-cp LICENSING.md dist/linux-x86_64-lgpl/licenses/
-bash tools/package-linux-appimages.sh x86_64 dist/linux-x86_64-lgpl
+godot --headless --xr-mode off --path . --editor --import --quit
+output="dist/linux-$ARCH-lgpl"
+mkdir -p "$output"
+godot --headless --xr-mode off --path . --export-release "$EXPORT_PRESET" "$output/jellyxr.$ARCH"
+chmod +x "$output/jellyxr.$ARCH"
+cp -r "build/linux/$ARCH-lgpl/licenses" "$output/"
+cp LICENSE "$output/licenses/jellyxr.txt"
+cp LICENSING.md "$output/licenses/"
+bash tools/package-linux-appimages.sh "$ARCH" "$output"
 ```
 
-Replace `x86_64` with `arm64` and use the `Linux ARM64` preset for ARM64. The output is `dist/JellyXR-linux-<arch>.AppImage`. The host supplies graphics drivers, VAAPI, OpenXR, and the C++ runtime.
+The script writes `dist/JellyXR-linux-<arch>.AppImage`. The host supplies the graphics drivers, VAAPI, OpenXR, and the C++ runtime.
 
 ## Run the app during development
 
-Import `project.godot` into Godot, or launch the desktop library preview:
+Open `project.godot` in Godot or use the desktop preview to sign in and browse your library.
 
 ```sh
 godot --path . --xr-mode off
 ```
 
-Desktop preview supports sign-in and library browsing. Use a headset for video playback in the app.
-
-Windows and Linux default to Vulkan and fall back to OpenGL if Vulkan cannot initialize. To select OpenGL manually:
+On Windows and Linux, jellyXR falls back to OpenGL if Vulkan fails to start. Use `gl_compatibility` to select OpenGL manually.
 
 ```sh
 godot --path . --rendering-method gl_compatibility
 ```
 
-For VR, connect your headset and start its OpenXR runtime before launching. See [installation](INSTALLATION.md) for runtime setup and [usage](USAGE.md) for controls.
+Video playback in jellyXR requires a headset. Connect it and start its OpenXR runtime before launching the app. See [installation](INSTALLATION.md) for runtime setup and [usage](USAGE.md) for controls.
 
 ## Add an OpenXR controller profile
 
-1. In Godot's OpenXR Action Map editor, add the controller's interaction profile. Bind its aim and grip poses, trigger value and thumbstick so pointer selection and scrolling work. Reuse existing actions where they fit and give any separately remappable buttons their own actions.
-2. Register the profile path in `scripts/core/controller_bindings.gd` with a display name, a unique config section, the remappable `hand/action` keys, and any default shortcuts. JellyXR selects the profile for each hand from the active OpenXR tracker.
-3. Check the button names in the OpenXR render model against `scripts/ui/controller_diagram_model.gd`. Add aliases for any unrecognized components. If OpenXR supplies no model, both VR and Controls use `scripts/vr/generic_controller.gd`. Controls also uses the generic model when it cannot identify any buttons.
-4. On the headset, check Settings → Info for the profile name, then verify pointer navigation and the shortcuts in Settings → Controls.
+1. Add the controller's interaction profile in Godot's OpenXR Action Map editor.
+2. Bind the aim and grip poses, trigger value, and thumbstick for pointing, selection, and scrolling. Reuse existing actions unless a button needs its own mapping.
+3. Register the profile path in `scripts/core/controller_bindings.gd`. Include a display name, a unique configuration section, the remappable `hand/action` keys, and any default shortcuts.
+4. Compare the button names in the OpenXR render model with those in `scripts/ui/controller_diagram_model.gd`. Add aliases for any names jellyXR doesn't recognize.
+5. On the headset, check the profile name under **Settings > Info**. Test pointer navigation and the shortcuts listed under **Settings > Controls**.
+
+jellyXR selects a profile for each hand using its active OpenXR tracker. If OpenXR provides no model, VR and Controls use `scripts/vr/generic_controller.gd`. Controls also uses this model if it can't identify any buttons.
 
 ## Run the core and HTTP tests
 
-Build the native plugin and import the project before running tests:
+After building the native video plugin, import the project and run the tests.
 
 ```sh
 godot --headless --xr-mode off --path . --editor --import --quit
@@ -156,7 +178,9 @@ godot --headless --xr-mode off --path . --script tests/test_library_folders.gd
 
 ## Test PC video
 
-These tests work on Windows and Linux. The examples use Windows paths. On Linux, use `python3` and replace the executable paths. The Python video tests need FFmpeg. Keep `ffprobe` beside the FFmpeg executable for the buffering tests.
+The examples use Windows paths. On Linux, use `python3` and adjust the Godot and FFmpeg paths.
+
+The Python tests require FFmpeg. For buffering tests, keep `ffprobe` beside the FFmpeg executable.
 
 ### Decoder and streaming
 
@@ -167,7 +191,7 @@ python tests/test_pc_streaming.py --godot 'C:/path/to/godot_console.exe'
 
 ### GPU playback and transitions
 
-Run these with a graphics context:
+These tests need a graphics context. Run them without `--headless`.
 
 ```powershell
 godot --xr-mode off --rendering-method gl_compatibility --path . --script tests/test_pc_gpu_video.gd
@@ -180,46 +204,54 @@ python tests/test_pc_hdr.py --godot 'C:/path/to/godot_console.exe' --ffmpeg 'C:/
 python tests/test_pc_streaming.py --godot 'C:/path/to/godot_console.exe' --vulkan
 ```
 
-The transition test checks the black screen before playback and after stopping, then checks that a reopened video becomes visible. The Vulkan and HDR tests generate video fixtures and check color conversion, including HDR-to-SDR tone mapping.
+The transition test checks for a black screen before playback and after stopping. It also checks that the video appears when reopened.
 
-PC Vulkan playback samples the decoded YUV planes directly in the video material. Color conversion and HDR tone mapping run while drawing the screen or panorama, without a full-resolution RGBA intermediate texture. Compatible hardware frames are copied to the Vulkan textures on the GPU. Other frames are uploaded through system memory. OpenGL and software playback use the RGB material path. The YUV material test checks decoder padding, rotation, and stereo eye boundaries.
+The Vulkan and HDR tests generate clips to check color conversion and HDR-to-SDR tone mapping. The YUV material test checks decoder padding, rotation, and the boundary between the left and right images.
+
+The Vulkan video material samples decoded YUV planes directly. It converts colors and applies HDR tone mapping while drawing the screen or panorama, without an intermediate full-resolution RGBA texture.
+
+The player copies compatible hardware frames to Vulkan textures on the GPU. Other frames pass through system memory. OpenGL and software playback use the RGB material.
 
 ### Performance
 
-Use a video long enough for the sample plus one second of warm-up:
+Use a clip at least 21 seconds long. After a one-second warm-up, this example checks for an average of at least 57 fps over 20 seconds.
 
 ```powershell
 godot --xr-mode off --rendering-method mobile --rendering-driver vulkan --path . --script tests/test_pc_video_performance.gd -- --video='C:/videos/8k.mp4' --seconds=20 --minimum-fps=57
 ```
 
-The test reports presentation rate, dropped frames, decoder and transfer timings, and main-loop frame times. It does not measure SteamVR performance.
+The test reports frame rate, dropped frames, decoding and transfer times, and main-loop frame times. It doesn't measure SteamVR performance.
 
 ### Buffering and recovery
 
-Supply a video with audio and at least 20 seconds of content:
+Use a video with audio that lasts at least 20 seconds.
 
 ```powershell
 python tests/test_pc_video_recovery.py --godot 'C:/path/to/godot_console.exe' --ffmpeg 'C:/path/to/ffmpeg.exe' --video 'C:/videos/8k-with-audio.mp4'
 python tests/test_pc_video_recovery.py --godot 'C:/path/to/godot_console.exe' --ffmpeg 'C:/path/to/ffmpeg.exe' --video 'C:/videos/8k-with-audio.mp4' --expect-buffer-free
 ```
 
-The first command checks recovery, audio synchronization, and a manual pause during interrupted delivery. The second checks that read-ahead absorbs a short interruption without buffering. Omitting `--video` generates a 4K HEVC fixture and requires FFmpeg's NVIDIA NVENC encoder.
+The first command checks recovery, audio sync, and manual pause during a stream interruption. With `--expect-buffer-free`, playback should continue through a short interruption using buffered data.
+
+If you omit `--video`, the test generates a 4K HEVC clip with FFmpeg's NVIDIA NVENC encoder.
 
 ### Headset playback
 
-Start SteamVR and connect your headset, then run:
+Start SteamVR and connect your headset. The test loops a stereo clip for two minutes.
 
 ```sh
 godot --rendering-method mobile --rendering-driver vulkan --path . --script tests/test_steamvr_video.gd
 ```
 
-The test loops a labelled stereo clip for two minutes. Close one eye at a time to check the LEFT and RIGHT labels. Press A to open playback controls. When signed in, press B to browse the library during playback. Replace the Vulkan arguments with `--rendering-method gl_compatibility` to test OpenGL.
+Close one eye at a time. Your left eye should see `LEFT` and your right eye should see `RIGHT`. Press A to open the playback controls. If you're signed in, press B to browse the library during playback.
 
-Desktop and headless tests do not verify headset tracking, controller behavior, stereo output, or playback performance in VR.
+To test OpenGL, replace `--rendering-method mobile --rendering-driver vulkan` with `--rendering-method gl_compatibility`.
+
+Desktop and headless tests can't verify headset tracking, controller behavior, stereo output, or VR playback performance.
 
 ### Playback logs
 
-To record a Vulkan playback log, run the exported app with SteamVR active:
+Start SteamVR, then run the exported Windows app in PowerShell to record a Vulkan playback log.
 
 ```powershell
 New-Item -ItemType Directory -Force logs | Out-Null
@@ -227,7 +259,7 @@ $env:JELLYXR_VIDEO_STATS = '1'
 .\dist\windows\jellyxr.exe --rendering-method mobile --rendering-driver vulkan --log-file (Join-Path $PWD 'logs/vulkan-playback.log')
 ```
 
-Set `JELLYXR_PC_RENDERER=software` to force the software fallback for troubleshooting. Remove access tokens and private server details before sharing logs.
+To troubleshoot playback with the software renderer, set `JELLYXR_PC_RENDERER=software`. Remove access tokens and private server details before sharing logs.
 
 ## Check 180° and 360° rendering
 
@@ -235,17 +267,26 @@ Set `JELLYXR_PC_RENDERER=software` to force the software fallback for troublesho
 godot --xr-mode off --path . --script tests/capture_360.gd
 ```
 
-This renders synthetic panoramas to check top-bottom eye selection and the dark area behind a 180° video. It saves previews in `dist` and does not test Android textures or headset stereo output.
+Check the previews in `dist`. Each eye should see the correct half of a top-bottom video. The area behind a 180° video should stay dark. These test panoramas don't cover Android textures or headset stereo output.
 
 ## GitHub Actions
 
-The [Android](.github/workflows/build-android.yml), [Windows](.github/workflows/build-windows.yml), [Linux tar](.github/workflows/build-linux-tar.yml), and [Linux AppImage](.github/workflows/build-linux-appimage.yml) workflows build and upload their platform packages and keep artifacts for 14 days. Android requires the `ANDROID_KEYSTORE_BASE64` repository secret described above. Windows and Linux need no repository secrets. Run the playback tests separately with the commands above.
+Each workflow uploads its packages as build artifacts. GitHub Actions keeps them for 1 day.
+
+The [Android workflow](.github/workflows/build-android.yml) needs two repository secrets to sign both APKs.
+
+- Set `ANDROID_KEYSTORE_BASE64` to the Base64-encoded signing keystore.
+- Set `ANDROID_KEYSTORE_PASSWORD` to the keystore password.
+
+The [Windows](.github/workflows/build-windows.yml), [Linux tar](.github/workflows/build-linux-tar.yml), and [Linux AppImage](.github/workflows/build-linux-appimage.yml) workflows need no repository secrets.
+
+Run the [playback tests](#test-pc-video) separately.
 
 ## Code layout
 
 - `scripts/jellyfin` handles the server API and requests playback streams.
-- `scripts/vr` handles environments, controller pointing, and recentering.
-- `scripts/player` selects Android playback or PC VR playback.
+- `scripts/vr` manages environments, controller pointers, and recentering.
+- `scripts/player` selects the Android or PC VR player.
 - `native/android` contains the Android decoder.
-- `native/pc` contains the libmpv OpenGL renderer and FFmpeg Vulkan decoder.
+- `native/pc` contains the libmpv OpenGL renderer and the FFmpeg Vulkan decoder.
 - `scripts/core` contains screen settings and stereo geometry.
