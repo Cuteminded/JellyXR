@@ -40,20 +40,20 @@ func _build_diagram(scene: Node3D) -> void:
 func _build_button(key: String, title: String) -> void:
 	var button := Widgets.button("", func(): button_selected.emit(key), self)
 	button.toggle_mode = true
-	PlayerQuickAccess.style_button(button)
+	button.theme_type_variation = &"MenuChoice"
 	button.custom_minimum_size = Vector2.ZERO
 	binding_buttons[key] = button
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for edge in ["left", "right"]: margin.add_theme_constant_override("margin_" + edge, 12)
-	for edge in ["top", "bottom"]: margin.add_theme_constant_override("margin_" + edge, 6)
+	for edge in ["left", "right"]: margin.add_theme_constant_override("margin_" + edge, Widgets.style.binding_padding.x)
+	for edge in ["top", "bottom"]: margin.add_theme_constant_override("margin_" + edge, Widgets.style.binding_padding.y)
 	button.add_child(margin)
 	var labels := VBoxContainer.new()
-	labels.add_theme_constant_override("separation", 3)
+	labels.add_theme_constant_override("separation", Widgets.style.binding_gap)
 	margin.add_child(labels)
-	var label := Widgets.label(title, labels, 15)
-	label.add_theme_color_override("font_color", Color("a4b2c6"))
-	var value := Widgets.label("", labels, 18)
+	var label := Widgets.label(title, labels, Widgets.style.diagram_size)
+	label.add_theme_color_override("font_color", Widgets.style.diagram_label)
+	var value := Widgets.label("", labels, Widgets.style.hint_size)
 	value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	action_labels[key] = value
 	for node in [margin, labels, label, value]: node.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -61,13 +61,7 @@ func _build_button(key: String, title: String) -> void:
 func _build_hotspot(key: String) -> void:
 	var hotspot := Widgets.button("", func(): button_selected.emit(key), self)
 	hotspot.custom_minimum_size = Vector2.ZERO
-	for state in ["normal", "pressed", "disabled"]:
-		hotspot.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	for state in ["hover", "focus"]:
-		var style := Widgets.surface(Color(0.43, 0.89, 0.81, 0.12), 22)
-		style.set_border_width_all(2)
-		style.border_color = Color("6de3cf")
-		hotspot.add_theme_stylebox_override(state, style)
+	hotspot.theme_type_variation = &"ControllerHotspot"
 	hotspots[key] = hotspot
 	for target in [hotspot, binding_buttons[key]]:
 		target.mouse_entered.connect(queue_redraw)
@@ -126,20 +120,22 @@ func _point(key: String) -> Vector2:
 
 func _draw() -> void:
 	if model == null: return
+	var style := Widgets.style
 	draw_texture_rect(model.get_texture(), diagram_rect, false)
 	for key in hotspots:
 		var button: Button = binding_buttons[key]
 		var start := button.position + Vector2(0 if hand == "right_hand" else button.size.x, button.size.y / 2)
 		var elbow := start + Vector2(-12 if hand == "right_hand" else 12, 0)
 		var highlighted := key == selected_key or button.is_hovered() or hotspots[key].is_hovered()
-		var color := Color("6de3cf") if highlighted else Color("7992ad")
+		var color := style.accent if highlighted else style.diagram_line
+		var width := style.diagram_highlight_width if highlighted else style.diagram_line_width
 		var point := _point(key)
 		var labelled := model.generic and key.get_slice("/", 1) in ["ax_button", "by_button", "x_button", "y_button"]
 		var endpoint := point.move_toward(elbow, minf(10.0, hotspots[key].size.x / 2)) if labelled else point
-		draw_polyline(PackedVector2Array([start, elbow, endpoint]), color, 2.0 if highlighted else 1.0, true)
-		draw_circle(endpoint, 2.5, color, true, -1.0, true)
+		draw_polyline(PackedVector2Array([start, elbow, endpoint]), color, width, true)
+		draw_circle(endpoint, style.diagram_marker_size, color, true, -1.0, true)
 	if hotspots.has(selected_key):
-		draw_arc(_point(selected_key), hotspots[selected_key].size.x / 2 + 3, 0, TAU, 48, Color("6de3cf"), 2.5, true)
+		draw_arc(_point(selected_key), hotspots[selected_key].size.x / 2 + 3, 0, TAU, 48, style.accent, style.diagram_marker_size, true)
 
 func refresh() -> void:
 	for key in binding_buttons:

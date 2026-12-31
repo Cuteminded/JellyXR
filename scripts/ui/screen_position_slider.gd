@@ -7,13 +7,13 @@ var dragging := false
 static func add_setting(entry: Array, parent: Node, settings: JellyXRSettings, changed: Callable, save: Callable, increment := 0.05) -> ScreenPositionSlider:
 	var row := VBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 4)
+	row.add_theme_constant_override("separation", Widgets.style.label_gap)
 	parent.add_child(row)
 	var labels := HBoxContainer.new()
 	row.add_child(labels)
-	var name_label := Widgets.label(entry[0], labels, 22)
+	var name_label := Widgets.label(entry[0], labels)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var value_label := Widgets.label("", labels, 20)
+	var value_label := Widgets.label("", labels, Widgets.style.metadata_size)
 	var slider := ScreenPositionSlider.new()
 	slider.accessibility_name = entry[0]
 	slider.custom_minimum_size.y = 48
@@ -47,32 +47,8 @@ func _slider_value(amount: float, unit: String) -> String:
 func _init() -> void:
 	scrollable = false
 	tooltip_text = "Point here and move the joystick left or right to adjust."
-	var track := Widgets.surface(Color("445268"), 7)
-	track.content_margin_top = 7
-	track.content_margin_bottom = 7
-	add_theme_stylebox_override("slider", track)
-	var fill := track.duplicate() as StyleBoxFlat
-	fill.bg_color = Color("6de3cf")
-	add_theme_stylebox_override("grabber_area", fill)
-	add_theme_stylebox_override("grabber_area_highlight", fill)
-	_style_grabbers()
+	theme_type_variation = &"SettingsSlider"
 	mouse_exited.connect(func(): pending_steps = 0.0)
-
-func _style_grabbers() -> void:
-	for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
-		var color := Color("8793a8") if state == "grabber_disabled" else Color("6de3cf")
-		if state == "grabber_highlight": color = Color.WHITE
-		var gradient := Gradient.new()
-		gradient.colors = PackedColorArray([color, color, Color(color, 0)])
-		gradient.offsets = PackedFloat32Array([0.0, 0.85, 1.0])
-		var texture := GradientTexture2D.new()
-		texture.gradient = gradient
-		texture.width = 26
-		texture.height = 26
-		texture.fill = GradientTexture2D.FILL_RADIAL
-		texture.fill_from = Vector2(0.5, 0.5)
-		texture.fill_to = Vector2(1.0, 0.5)
-		add_theme_icon_override(state, texture)
 
 func adjust_horizontal(amount: float) -> void:
 	if not editable: return

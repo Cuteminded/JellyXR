@@ -16,25 +16,25 @@ var retry_button: Button
 var maximum_height := 420.0
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override("separation", Widgets.style.list_gap)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	add_child(scroll)
 	body = VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 10)
+	body.add_theme_constant_override("separation", Widgets.style.list_gap)
 	scroll.add_child(body)
 	body.minimum_size_changed.connect(_fit_list)
 	status_row.custom_minimum_size.y = 60
-	status_row.add_theme_constant_override("separation", 12)
+	status_row.add_theme_constant_override("separation", Widgets.style.control_gap)
 	add_child(status_row)
-	subtitle_status = Widgets.label("", status_row, 17)
+	subtitle_status = Widgets.label("", status_row, Widgets.style.small_size)
 	subtitle_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	subtitle_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	retry_button = Widgets.button("Retry", _retry_subtitle, status_row)
 	retry_button.accessibility_name = "Retry loading subtitles"
-	PlayerQuickAccess.style_button(retry_button)
+	retry_button.theme_type_variation = &"MenuAction"
 	status_row.hide()
 
 func refresh() -> void:
@@ -91,7 +91,7 @@ func _track_button(label: String, index: int, selected: int, group: ButtonGroup,
 	button.button_group = group
 	button.set_pressed_no_signal(index == selected or (index == -1 and selected < 0))
 	button.disabled = disabled
-	PlayerQuickAccess.style_button(button)
+	button.theme_type_variation = &"MenuChoice"
 	buttons[index] = button
 
 func _button(label: String, callback: Callable) -> Button:
@@ -101,14 +101,14 @@ func _button(label: String, callback: Callable) -> Button:
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button.accessibility_name = label
-	button.add_theme_font_size_override("font_size", 20)
-	PlayerQuickAccess.style_button(button)
+	button.add_theme_font_size_override("font_size", Widgets.style.metadata_size)
+	button.theme_type_variation = &"MenuAction"
 	return button
 
 func _hint(text: String) -> Label:
-	var label := Widgets.label(text, body, 17)
+	var label := Widgets.label(text, body, Widgets.style.small_size)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_color_override("font_color", Color("a4aec0"))
+	label.add_theme_color_override("font_color", Widgets.style.hint)
 	return label
 
 func update_subtitle_status() -> void:
@@ -122,7 +122,7 @@ func update_subtitle_status() -> void:
 func _show_subtitle_status(subtitles: SubtitleTrack, busy: bool) -> void:
 	status_row.visible = not buttons.is_empty() and not subtitles.message.is_empty()
 	subtitle_status.text = subtitles.message
-	subtitle_status.add_theme_color_override("font_color", Color("ff9c9c") if subtitles.load_failed else Color("a4aec0"))
+	subtitle_status.add_theme_color_override("font_color", Widgets.style.playback_error if subtitles.load_failed else Widgets.style.hint)
 	retry_button.visible = subtitles.load_failed
 	retry_button.disabled = busy
 

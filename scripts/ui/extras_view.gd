@@ -18,10 +18,10 @@ var choices: VBoxContainer
 var loading := false
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 18)
-	Widgets.label("Extras", self, 28)
+	add_theme_constant_override("separation", Widgets.style.group_gap)
+	Widgets.label("Extras", self, Widgets.style.section_size)
 	choices = VBoxContainer.new()
-	choices.add_theme_constant_override("separation", 16)
+	choices.add_theme_constant_override("separation", Widgets.style.row_gap)
 	add_child(choices)
 	load_extras()
 
@@ -30,7 +30,7 @@ func load_extras() -> void:
 	loading = true
 	show()
 	_clear_choices()
-	Widgets.label("Loading extras...", choices, 22)
+	Widgets.label("Loading extras...", choices)
 	var result := await api.extras(item_id)
 	if not is_inside_tree(): return
 	loading = false
@@ -49,7 +49,7 @@ func load_extras() -> void:
 		card.version_requested.connect(func(selected: Dictionary): version_requested.emit(selected))
 		choices.add_child(card)
 	if not result.ok:
-		Widgets.label("Some extras could not be loaded. Try again.", choices, 22)
+		Widgets.label("Some extras could not be loaded. Try again.", choices)
 		Widgets.button("Retry extras", load_extras, choices)
 	elif items.is_empty():
 		hide()

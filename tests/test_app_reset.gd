@@ -9,6 +9,7 @@ class FixtureSettings extends JellyXRSettings:
 		device_id = "fixture-device"
 		menu_sounds = false
 		desktop_preview = false
+		ui_theme = "twilight"
 		environment = "Theatre"
 		width = 5.0
 		subtitle_size = 70
@@ -44,7 +45,10 @@ func run_checks() -> void:
 	var fixture := FixtureSettings.new()
 	var app: Node = load("res://scenes/main.tscn").instantiate()
 	app.settings = fixture
+	Widgets.style = Widgets.style.duplicate()
 	root.add_child(app)
+	check(Widgets.style.resource_path == Widgets.preset_path(fixture.ui_theme), "Startup loads the saved theme before building the menu.")
+	check(Widgets.style.accent == Color("ffc3ed") and is_equal_approx(Widgets.style.player_opacity, 0.77), "Twilight uses the preview accent and playbar opacity.")
 	# VR sends pointer events directly to the menu viewport.
 	app.viewport.reparent(app.world)
 	app.api.token = "fixture"
@@ -60,6 +64,16 @@ func run_checks() -> void:
 	check(controls.confirmation.get_parent() == reset_card, "The confirmation replaces the button in the same card")
 	var pointer := PointerInput.new()
 	pointer.viewport = app.viewport
+	var popup := controls.theme_popup
+	var sounds := controls.find_children("*", "CheckButton", true, false)[0] as CheckButton
+	check(controls.theme_button.size == sounds.size and controls.theme_button.position.y < sounds.position.y, "Themes matches the switch rows and appears above Menu sounds.")
+	check(controls.theme_value.text == "Twilight" and not controls.restart_hint.visible, "General shows the active Twilight theme.")
+	await click_with_laser(pointer, controls.theme_button)
+	check(popup.visible and popup.get_viewport() == app.viewport, "The laser opens Themes inside the VR menu.")
+	check(app.viewport.get_visible_rect().encloses(popup.panel.get_global_rect()), "The theme popup fits the menu viewport.")
+	await click_with_laser(pointer, popup.buttons.twilight)
+	check(not popup.visible and controls.theme_button.has_focus() and not controls.theme_button.has_focus(true), "Selecting Twilight returns laser focus without a ring.")
+	check(not controls.restart_hint.visible and fixture.ui_theme == "twilight", "Selecting the current theme does not require a restart.")
 	await click_with_laser(pointer, controls.reset_button)
 	check(controls.confirmation.visible and not fixture.menu_sounds, "Reset waits for confirmation")
 	check(controls.cancel_button.has_focus() and not controls.cancel_button.has_focus(true), "Opening with the laser leaves no border on Cancel")
@@ -98,6 +112,7 @@ func run_checks() -> void:
 	await process_frame
 	var refreshed := app.page.get_child(0) as SettingsView
 	check(refreshed.section_heading.text == "General" and not app.shell.status.visible, "Reset returns to General")
+	check(refreshed.app_controls.restart_hint.visible and Widgets.style.resource_path == Widgets.preset_path("twilight"), "Reset leaves Twilight active until restart.")
 	check(app.shell.signed_in and app.api.token == "fixture", "Reset preserves the signed-in session")
 	check(app.shell.buttons.movies.visible and app.world.active_room == null, "Reset immediately restores libraries and the default environment")
 	check_defaults(fixture)
@@ -113,6 +128,7 @@ func run_checks() -> void:
 func check_defaults(settings: JellyXRSettings) -> void:
 	check(settings.server == "https://fixture.invalid" and settings.device_id == "fixture-device", "Reset keeps the server and device ID")
 	check(settings.menu_sounds and settings.desktop_preview, "Reset restores App defaults")
+	check(settings.ui_theme == JellyXRSettings.DEFAULT_THEME, "Reset restores the default theme preference.")
 	check(settings.width == 3.6 and settings.environment == "Void" and settings.subtitle_size == 48, "Reset restores screen, room and subtitle settings")
 	check(settings.playback_mode == "auto" and settings.library_sort_by == "SortName" and not settings.library_preferences("movies").hidden, "Reset restores playback and library settings")
 	check(settings.controller_bindings.overrides.is_empty(), "Reset restores controller bindings")

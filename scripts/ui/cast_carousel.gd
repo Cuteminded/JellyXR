@@ -35,11 +35,11 @@ func _ready() -> void:
 	_queue_layout()
 
 func _build_heading() -> void:
-	add_theme_constant_override("separation", 18)
+	add_theme_constant_override("separation", Widgets.style.group_gap)
 	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
+	heading.add_theme_constant_override("separation", Widgets.style.control_gap)
 	add_child(heading)
-	var title := Widgets.label("Cast & crew", heading, 28)
+	var title := Widgets.label("Cast & crew", heading, Widgets.style.section_size)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	previous_button = Widgets.button("<", _move.bind(-1), heading)
 	next_button = Widgets.button(">", _move.bind(1), heading)

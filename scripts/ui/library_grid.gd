@@ -29,7 +29,7 @@ var _cards: Dictionary[int, MediaCard] = {}
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(reload_status, false, Node.INTERNAL_MODE_BACK)
-	_message = Widgets.label("", reload_status, 22)
+	_message = Widgets.label("", reload_status)
 	_retry = Widgets.button("Retry", _retry_reload, reload_status)
 	reload_status.hide()
 	item_rect_changed.connect(_layout)

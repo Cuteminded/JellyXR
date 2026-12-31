@@ -2,6 +2,8 @@ class_name JellyXRSettings
 extends RefCounted
 
 const PATH := "user://settings.cfg"
+const DEFAULT_THEME := "default"
+const UI_THEMES := {DEFAULT_THEME: "Default", "twilight": "Twilight"}
 const SCREEN_HEIGHT_ORIGIN := -0.2
 const SCREEN_KEYS := ["width", "distance", "height", "curvature"]
 const FIXED_SCREEN_MODES := ["fit", "zoom", "stretch"]
@@ -39,6 +41,7 @@ var screen_lighting := 0.0
 var follow_screen := false
 var desktop_preview := true
 var menu_sounds := true
+var ui_theme := DEFAULT_THEME
 var server := ""
 var device_id := ""
 var library_sort_by := "SortName"
@@ -85,6 +88,8 @@ func _apply_config(config: ConfigFile) -> void:
 	screen_lighting = clampf(config.get_value("screen", "screen_lighting", 0.0), 0.0, 100.0)
 	desktop_preview = config.get_value("app", "desktop_preview", true) == true
 	menu_sounds = config.get_value("app", "menu_sounds", true) == true
+	ui_theme = str(config.get_value("app", "theme", DEFAULT_THEME))
+	if not UI_THEMES.has(ui_theme): ui_theme = DEFAULT_THEME
 	server = config.get_value("connection", "server", "")
 	device_id = config.get_value("connection", "device_id", "")
 	library_sort_by = str(config.get_value("library", "sort_by", "SortName"))
@@ -172,6 +177,7 @@ func _config() -> ConfigFile:
 	config.set_value("screen", "follow_screen", follow_screen)
 	config.set_value("app", "desktop_preview", desktop_preview)
 	config.set_value("app", "menu_sounds", menu_sounds)
+	config.set_value("app", "theme", ui_theme)
 	config.set_value("connection", "server", server)
 	config.set_value("connection", "device_id", device_id)
 	config.set_value("library", "sort_by", library_sort_by)

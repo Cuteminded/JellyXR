@@ -47,15 +47,15 @@ static var previous_hero_ids: Dictionary = {}
 const LOAD_AHEAD_PIXELS := 400.0
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 18)
+	add_theme_constant_override("separation", Widgets.style.group_gap)
 	if artwork == null: artwork = api.artwork_loader()
 	if folder_mode or collection_mode:
 		folder_navigation = HBoxContainer.new()
-		folder_navigation.add_theme_constant_override("separation", 18)
+		folder_navigation.add_theme_constant_override("separation", Widgets.style.group_gap)
 		add_child(folder_navigation)
 		up_button = Widgets.button("Up", go_up, folder_navigation)
 		up_button.tooltip_text = "Go to the previous collection list" if collection_mode else "Go to parent folder"
-		path_label = Widgets.label("", folder_navigation, 22)
+		path_label = Widgets.label("", folder_navigation)
 		path_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		path_label.clip_text = true
 		path_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -72,7 +72,7 @@ func _ready() -> void:
 	add_child(scroll)
 	content = VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 24)
+	content.add_theme_constant_override("separation", Widgets.style.section_gap)
 	scroll.add_child(content)
 	if content_header: content.add_child(content_header)
 	var scrollbar := scroll.get_v_scroll_bar()
@@ -200,7 +200,7 @@ func _load_resume(current: int) -> void:
 
 func _show_resume(items: Array) -> void:
 	var index := 1 if content.get_child_count() > 0 and content.get_child(0) is LibraryHero else 0
-	_resume_heading = Widgets.label("Continue watching", content, 28)
+	_resume_heading = Widgets.label("Continue watching", content, Widgets.style.section_size)
 	content.move_child(_resume_heading, index)
 	_resume_row = _continue_watching(items)
 	content.move_child(_resume_row, index + 1)
@@ -268,7 +268,7 @@ func _start_grid(items: Array) -> void:
 	if collection_mode: title = ""
 	if not search.is_empty(): title = "Search results"
 	var show_section := not hide_empty_section or not items.is_empty() or not search.is_empty()
-	if show_section and not title.is_empty(): Widgets.label(title, content, 28)
+	if show_section and not title.is_empty(): Widgets.label(title, content, Widgets.style.section_size)
 	grid = LibraryGrid.new()
 	grid.visible = show_section
 	grid.api = api
@@ -307,7 +307,7 @@ func _continue_watching(items: Array) -> ScrollContainer:
 	row_scroll.custom_minimum_size.y = MediaCard.CARD_HEIGHT
 	content.add_child(row_scroll)
 	var holder := HBoxContainer.new()
-	holder.add_theme_constant_override("separation", 18)
+	holder.add_theme_constant_override("separation", Widgets.style.group_gap)
 	row_scroll.add_child(holder)
 	for item in items:
 		var card := MediaCard.new()

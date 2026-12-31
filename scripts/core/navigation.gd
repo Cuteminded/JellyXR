@@ -175,7 +175,7 @@ func load_libraries() -> void:
 	library_generation += 1
 	var generation := library_generation
 	shell.clear_libraries()
-	Widgets.label("Loading...", shell.libraries, 17)
+	Widgets.label("Loading...", shell.libraries, Widgets.style.small_size)
 	set_library_results({})
 	var result := await api.views()
 	if generation != library_generation: return
@@ -183,8 +183,8 @@ func load_libraries() -> void:
 		shell.set_libraries(result.data.get("Items", []), settings)
 	else:
 		shell.clear_libraries()
-		Widgets.label("Could not load libraries", shell.libraries, 17)
-		Widgets.button("Retry libraries", load_libraries, shell.libraries).add_theme_font_size_override("font_size", 17)
+		Widgets.label("Could not load libraries", shell.libraries, Widgets.style.small_size)
+		Widgets.button("Retry libraries", load_libraries, shell.libraries).add_theme_font_size_override("font_size", Widgets.style.small_size)
 	set_library_results(result)
 
 func set_library_results(result: Dictionary) -> void:
@@ -334,9 +334,9 @@ func choose_media_version(item: Dictionary) -> void:
 	shell.heading.text = "Playback"
 	panel.show()
 	Widgets.button("Back to details", details.bind(item.get("ExtraReturnItem", item), item.get("ExtraReturnSeason", {})), page)
-	var title := Widgets.label("Choose a version", page, 36)
+	var title := Widgets.label("Choose a version", page, Widgets.style.media_title_size)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var name_label := Widgets.label(DetailsMetadata.title(item), page, 26)
+	var name_label := Widgets.label(DetailsMetadata.title(item), page, Widgets.style.panel_title_size)
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -345,7 +345,7 @@ func choose_media_version(item: Dictionary) -> void:
 	page.add_child(scroll)
 	var choices := VBoxContainer.new()
 	choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	choices.add_theme_constant_override("separation", 12)
+	choices.add_theme_constant_override("separation", Widgets.style.control_gap)
 	scroll.add_child(choices)
 	for index in range(sources.size()):
 		var source: Dictionary = sources[index]

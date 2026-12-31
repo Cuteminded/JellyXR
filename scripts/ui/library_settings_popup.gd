@@ -23,7 +23,7 @@ func _ready() -> void:
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var backdrop := ColorRect.new()
-	backdrop.color = Color(0.02, 0.04, 0.08, 0.72)
+	backdrop.color = Widgets.style.popup_backdrop
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	overlay.add_child(backdrop)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -32,17 +32,17 @@ func _ready() -> void:
 	overlay.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Widgets.surface(Color("162133"), 20, 24))
+	panel.theme_type_variation = &"LibraryPopup"
 	center.add_child(panel)
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	panel.add_child(scroll)
 	body = VBoxContainer.new()
-	body.add_theme_constant_override("separation", 14)
+	body.add_theme_constant_override("separation", Widgets.style.content_gap)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(body)
-	heading = Widgets.label("", body, 28)
+	heading = Widgets.label("", body, Widgets.style.section_size)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(HSeparator.new())
 	_build_fallback(body)
@@ -55,12 +55,12 @@ func _ready() -> void:
 
 func _build_fallback(body: VBoxContainer) -> void:
 	fallback = VBoxContainer.new()
-	fallback.add_theme_constant_override("separation", 10)
+	fallback.add_theme_constant_override("separation", Widgets.style.list_gap)
 	body.add_child(fallback)
-	Widgets.label("3D fallback", fallback, 22)
-	var hint := Widgets.label("JellyXR uses these defaults for videos and photos without 3D metadata or filename tags.", fallback, 18)
+	Widgets.label("3D fallback", fallback)
+	var hint := Widgets.label("JellyXR uses these defaults for videos and photos without 3D metadata or filename tags.", fallback, Widgets.style.hint_size)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_color_override("font_color", Color("a4aec0"))
+	hint.add_theme_color_override("font_color", Widgets.style.hint)
 	screen_mode = PlayerScreenMode.new()
 	screen_mode.show_swap_eyes = false
 	screen_mode.state_provider = func(): return settings.library_preferences(library_id)
@@ -70,28 +70,28 @@ func _build_fallback(body: VBoxContainer) -> void:
 
 func _build_sidebar_visibility(body: VBoxContainer) -> void:
 	var controls := VBoxContainer.new()
-	controls.add_theme_constant_override("separation", 8)
+	controls.add_theme_constant_override("separation", Widgets.style.compact_gap)
 	body.add_child(controls)
-	Widgets.label("Sidebar visibility", controls, 22)
+	Widgets.label("Sidebar visibility", controls)
 	hide_switch = CheckButton.new()
 	hide_switch.text = "Hide from sidebar"
 	hide_switch.accessibility_name = hide_switch.text
 	hide_switch.custom_minimum_size.y = 56
-	PlayerQuickAccess.style_button(hide_switch)
+	hide_switch.theme_type_variation = &"MenuSwitch"
 	hide_switch.toggled.connect(_change.bind("hidden"))
 	controls.add_child(hide_switch)
 
 func _build_actions(body: VBoxContainer) -> void:
-	save_error = Widgets.label("Could not save library settings. Check available storage and try again.", body, 18)
+	save_error = Widgets.label("Could not save library settings. Check available storage and try again.", body, Widgets.style.hint_size)
 	save_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	save_error.hide()
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_END
-	actions.add_theme_constant_override("separation", 12)
+	actions.add_theme_constant_override("separation", Widgets.style.control_gap)
 	body.add_child(actions)
 	reset = Widgets.button("Reset to defaults", _reset, actions)
 	done = Widgets.button("Done", dismiss, actions)
-	PlayerQuickAccess.style_button(done)
+	done.theme_type_variation = &"MenuAction"
 
 func edit(id: String, title: String, button: Button, sidebar_only: bool) -> void:
 	library_id = id

@@ -20,30 +20,25 @@ func _ready() -> void:
 	offset_left = -496
 	offset_right = -30
 	offset_bottom = -168
-	var surface := Widgets.surface(Color("101624db"), 22, 22)
-	surface.set_border_width_all(1)
-	surface.border_color = Color("3d4c63")
-	surface.shadow_color = Color(0, 0, 0, 0.25)
-	surface.shadow_size = 16
-	add_theme_stylebox_override("panel", surface)
+	theme_type_variation = &"PlayerMenu"
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 14)
+	body.add_theme_constant_override("separation", Widgets.style.content_gap)
 	add_child(body)
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 12)
+	header.add_theme_constant_override("separation", Widgets.style.control_gap)
 	body.add_child(header)
-	heading = Widgets.label("", header, 26)
+	heading = Widgets.label("", header, Widgets.style.panel_title_size)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_build_statistics(body)
 	screen_mode = PlayerScreenMode.new()
 	body.add_child(screen_mode)
 	lighting = VBoxContainer.new()
-	lighting.add_theme_constant_override("separation", 14)
+	lighting.add_theme_constant_override("separation", Widgets.style.content_gap)
 	body.add_child(lighting)
 	volume_control = PlayerVolumeControl.new()
 	body.add_child(volume_control)
-	audio_track_heading = Widgets.label("Audio track", body, 20)
+	audio_track_heading = Widgets.label("Audio track", body, Widgets.style.metadata_size)
 	tracks_menu = PlayerTracksMenu.new()
 	body.add_child(tracks_menu)
 	minimum_size_changed.connect(_fit_content)
@@ -60,18 +55,15 @@ func _build_statistics(parent: Node) -> void:
 	parent.add_child(statistics_panel)
 	for key in ["Source video", "Playback", "Source codec", "Source bit depth", "Source bitrate", "Video decoder", "Player state", "Playback resolution", "Hardware decoding", "Read ahead", "Renderer / FPS", "Dropped frames"]:
 		var divider := HSeparator.new()
-		var line := StyleBoxLine.new()
-		line.color = Color("3d4c63")
-		line.thickness = 1
-		divider.add_theme_stylebox_override("separator", line)
+		divider.theme_type_variation = &"StatisticsDivider"
 		statistics_panel.add_child(divider)
 		var row := HBoxContainer.new()
 		row.custom_minimum_size.y = 38
-		row.add_theme_constant_override("separation", 12)
+		row.add_theme_constant_override("separation", Widgets.style.control_gap)
 		statistics_panel.add_child(row)
-		var label := Widgets.label(key, row, 17)
-		label.add_theme_color_override("font_color", Color("a4aec0"))
-		var value := Widgets.label("N/A", row, 17)
+		var label := Widgets.label(key, row, Widgets.style.small_size)
+		label.add_theme_color_override("font_color", Widgets.style.hint)
+		var value := Widgets.label("N/A", row, Widgets.style.small_size)
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -107,23 +99,3 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
 		closed.emit()
 		get_viewport().set_input_as_handled()
-
-static func style_button(button: Button, outlined := true) -> void:
-	for state in ["normal", "hover", "disabled"]:
-		var color := Color("202a3d") if state in ["normal", "disabled"] else Color("34435b")
-		button.add_theme_stylebox_override(state, Widgets.surface(color, 12, 14))
-	var pressed_color := Widgets.SELECTED_BUTTON_COLOR if button.toggle_mode else Color("34435b")
-	var pressed := Widgets.surface(pressed_color, 12, 14)
-	if button.toggle_mode:
-		if outlined:
-			pressed.set_border_width_all(2)
-			pressed.border_color = Color("6de3cf")
-		button.add_theme_stylebox_override("hover_pressed", pressed)
-	button.add_theme_stylebox_override("pressed", pressed)
-	var show_focus_ring := outlined or button.toggle_mode
-	var focus := Widgets.surface(Color.TRANSPARENT if show_focus_ring else Color("34435b"), 12)
-	if show_focus_ring:
-		focus.set_border_width_all(3)
-		focus.border_color = Color("6de3cf")
-	button.add_theme_stylebox_override("focus", focus)
-

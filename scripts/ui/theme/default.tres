@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="UiAppearance" format=3 uid="uid://d2awm7o5kosy3"]
+
+[ext_resource type="Script" path="res://scripts/ui/theme/appearance.gd" id="1_appearance"]
+
+[resource]
+script = ExtResource("1_appearance")

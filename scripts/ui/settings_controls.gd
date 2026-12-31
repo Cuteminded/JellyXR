@@ -6,36 +6,24 @@ var settings: JellyXRSettings
 
 func _card(parent: VBoxContainer, title: String = "") -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", Widgets.surface(Color("162133"), 20, 20))
+	panel.theme_type_variation = &"SettingsPanel"
 	parent.add_child(panel)
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 12)
+	body.add_theme_constant_override("separation", Widgets.style.control_gap)
 	panel.add_child(body)
-	if not title.is_empty(): Widgets.label(title, body, 26)
+	if not title.is_empty(): Widgets.label(title, body, Widgets.style.panel_title_size)
 	return body
 
-func _style_control(control: Button) -> void:
-	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
-		var color := Color("202a3d")
-		if state in ["hover", "disabled"]: color = Color("34435b")
-		if state in ["pressed", "hover_pressed"]: color = Widgets.SELECTED_BUTTON_COLOR
-		if state == "focus": color = Color(0, 0, 0, 0)
-		var style := Widgets.surface(color, 12, 12)
-		if state in ["hover", "hover_pressed", "focus"]:
-			style.set_border_width_all(3)
-			style.border_color = Color("6de3cf")
-		control.add_theme_stylebox_override(state, style)
-	control.add_theme_color_override("font_disabled_color", Color("8793a8"))
-
-func _hint(message: String, parent: Node) -> void:
-	var label := Widgets.label(message, parent, 18)
+func _hint(message: String, parent: Node) -> Label:
+	var label := Widgets.label(message, parent, Widgets.style.hint_size)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_color_override("font_color", Color("a4aec0"))
+	label.add_theme_color_override("font_color", Widgets.style.hint)
+	return label
 
 func _choice_row(parent: VBoxContainer) -> HFlowContainer:
 	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 12)
-	row.add_theme_constant_override("v_separation", 12)
+	row.add_theme_constant_override("h_separation", Widgets.style.control_gap)
+	row.add_theme_constant_override("v_separation", Widgets.style.control_gap)
 	parent.add_child(row)
 	return row
 
@@ -48,7 +36,7 @@ func _choice(title: String, selected: bool, group: ButtonGroup, parent: Node, ac
 	choice.custom_minimum_size = Vector2(0, 56)
 	choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choice.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_style_control(choice)
+	choice.theme_type_variation = &"SettingsChoice"
 	choice.pressed.connect(action)
 	parent.add_child(choice)
 	return choice
@@ -59,7 +47,7 @@ func _switch(parent: VBoxContainer, title: String, enabled: bool) -> CheckButton
 	toggle.accessibility_name = toggle.text
 	toggle.button_pressed = enabled
 	toggle.custom_minimum_size.y = 56
-	_style_control(toggle)
+	toggle.theme_type_variation = &"SettingsSwitch"
 	parent.add_child(toggle)
 	return toggle
 

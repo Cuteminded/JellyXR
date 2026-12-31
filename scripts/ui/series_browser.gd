@@ -34,28 +34,28 @@ var _episode_total := 0
 var _unplayed := -1
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 20)
+	add_theme_constant_override("separation", Widgets.style.page_gap)
 	next_up_section = VBoxContainer.new()
-	next_up_section.add_theme_constant_override("separation", 18)
+	next_up_section.add_theme_constant_override("separation", Widgets.style.group_gap)
 	add_child(next_up_section)
-	Widgets.label("Next Up", next_up_section, 28)
+	Widgets.label("Next Up", next_up_section, Widgets.style.section_size)
 	next_up_list = VBoxContainer.new()
 	next_up_section.add_child(next_up_list)
 	next_up_section.hide()
 	season_section = VBoxContainer.new()
-	season_section.add_theme_constant_override("separation", 18)
+	season_section.add_theme_constant_override("separation", Widgets.style.group_gap)
 	add_child(season_section)
-	Widgets.label("Seasons", season_section, 28)
+	Widgets.label("Seasons", season_section, Widgets.style.section_size)
 	season_grid = HFlowContainer.new()
-	season_grid.add_theme_constant_override("h_separation", 18)
-	season_grid.add_theme_constant_override("v_separation", 18)
+	season_grid.add_theme_constant_override("h_separation", Widgets.style.group_gap)
+	season_grid.add_theme_constant_override("v_separation", Widgets.style.group_gap)
 	season_section.add_child(season_grid)
 	episode_section = VBoxContainer.new()
-	episode_section.add_theme_constant_override("separation", 18)
+	episode_section.add_theme_constant_override("separation", Widgets.style.group_gap)
 	add_child(episode_section)
 	navigation = HBoxContainer.new()
 	navigation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	navigation.add_theme_constant_override("separation", 12)
+	navigation.add_theme_constant_override("separation", Widgets.style.control_gap)
 	(navigation_host if navigation_host != null else self).add_child(navigation)
 	all_seasons_button = Widgets.button("All seasons", _show_seasons, navigation)
 	all_seasons_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -65,8 +65,8 @@ func _ready() -> void:
 	watched_host = VBoxContainer.new()
 	navigation.add_child(watched_host)
 	navigation.hide()
-	episode_heading = _label("", episode_section, 28)
-	season_description = _label("", episode_section, 22)
+	episode_heading = _label("", episode_section, Widgets.style.section_size)
+	season_description = _label("", episode_section)
 	_build_episode_list()
 	episode_section.hide()
 	if selected_season.is_empty(): load_seasons()
@@ -94,12 +94,12 @@ func load_seasons() -> void:
 	all_seasons_button.hide()
 	_set_watched_control(series_item, _series_watched_changed.bind(current), "Applies to every episode in every season of this series.")
 	_clear(season_grid)
-	_label("Loading seasons...", season_grid, 22)
+	_label("Loading seasons...", season_grid)
 	var result := await api.seasons(series_id)
 	if not _current(current): return
 	_clear(season_grid)
 	if not result.ok:
-		_label("Could not load seasons.", season_grid, 22)
+		_label("Could not load seasons.", season_grid)
 		Widgets.button("Retry seasons", load_seasons, season_grid)
 		return
 	var seasons: Array = result.data.get("Items", [])
@@ -113,7 +113,7 @@ func load_seasons() -> void:
 	watched_control._refresh()
 	watched_control.button.disabled = seasons.is_empty()
 	if seasons.is_empty():
-		_label("No seasons available.", season_grid, 22)
+		_label("No seasons available.", season_grid)
 	for season in seasons:
 		var card := MediaCard.new()
 		card.item = season
@@ -128,7 +128,7 @@ func _load_next_up(current: int) -> void:
 	if not _current(current): return
 	if not result.ok:
 		next_up_section.show()
-		_label("Could not load the next episode.", next_up_list, 22)
+		_label("Could not load the next episode.", next_up_list)
 		Widgets.button("Retry Next Up", _load_next_up.bind(current), next_up_list)
 		return
 	var items: Array = result.data.get("Items", [])
@@ -183,12 +183,12 @@ func _load_episodes(current: int) -> void:
 	var season_id := str(selected_season.Id)
 	_clear(episode_status)
 	episode_status.show()
-	_label("Loading episodes...", episode_status, 22)
+	_label("Loading episodes...", episode_status)
 	var result := await api.episodes(series_id, season_id, offset)
 	if not _current(current): return
 	_clear(episode_status)
 	if not result.ok:
-		_label("Could not load episodes.", episode_status, 22)
+		_label("Could not load episodes.", episode_status)
 		Widgets.button("Retry episodes", _load_episodes.bind(current), episode_status)
 		return
 	var page := _episode_page(result)
@@ -199,7 +199,7 @@ func _load_episodes(current: int) -> void:
 	_episode_total = int(result.data.get("TotalRecordCount", count))
 	_can_load_more = not page.is_empty() and count < _episode_total
 	episode_status.visible = count == 0
-	if episode_status.visible: _label("No episodes available in this season.", episode_status, 22)
+	if episode_status.visible: _label("No episodes available in this season.", episode_status)
 	_refresh_season_watched()
 	if offset == 0: section_changed.emit()
 
@@ -291,7 +291,7 @@ func _clear(parent: Node) -> void:
 		parent.remove_child(child)
 		child.queue_free()
 
-func _label(value: String, parent: Node, font_size: int) -> Label:
+func _label(value: String, parent: Node, font_size: int = Widgets.style.body_size) -> Label:
 	var label := Widgets.label(value, parent, font_size)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

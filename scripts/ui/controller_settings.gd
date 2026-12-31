@@ -3,6 +3,8 @@ extends VBoxContainer
 
 signal changed
 
+const ChoicePopup = preload("res://scripts/ui/choice_popup.gd")
+
 var bindings: ControllerBindings
 var controller_profiles: Dictionary[String, ControllerBindings] = {}
 var render_models: Object
@@ -17,7 +19,7 @@ var hand_views: Dictionary[String, ControllerMappingHand] = {}
 var hands: BoxContainer
 var hint: Label
 var footer: HBoxContainer
-var editor: ControllerActionPopup
+var editor: ChoicePopup
 var reset_button: Button
 var apply_button: Button
 var selected_key := ""
@@ -30,17 +32,17 @@ func _ready() -> void:
 		var profile_draft := ControllerBindings.new(profile)
 		profile_draft.overrides = controller_profiles[profile].overrides.duplicate()
 		profile_drafts[profile] = profile_draft
-	add_theme_constant_override("separation", 12)
+	add_theme_constant_override("separation", Widgets.style.control_gap)
 	if render_models == null and Engine.has_singleton("OpenXRRenderModelExtension"):
 		render_models = Engine.get_singleton("OpenXRRenderModelExtension")
 	if render_models != null:
 		for event in ["render_model_added", "render_model_removed", "render_model_top_level_path_changed"]:
 			render_models.connect(event, _models_changed)
-	hint = Widgets.label("No controllers detected", self, 18)
+	hint = Widgets.label("No controllers detected", self, Widgets.style.hint_size)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_color_override("font_color", Color("a4aec0"))
+	hint.add_theme_color_override("font_color", Widgets.style.hint)
 	hands = BoxContainer.new()
-	hands.add_theme_constant_override("separation", 28)
+	hands.add_theme_constant_override("separation", Widgets.style.column_gap)
 	add_child(hands)
 	_build_editor()
 	var spacer := Control.new()
@@ -96,7 +98,7 @@ func _build_hand(hand: String, scene: Node3D, hand_bindings: ControllerBindings)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hands.add_child(column)
 	if hand == "left_hand": hands.move_child(column, 0)
-	var label := Widgets.label("Left controller" if hand == "left_hand" else "Right controller", column, 22)
+	var label := Widgets.label("Left controller" if hand == "left_hand" else "Right controller", column)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if hand == "right_hand" else HORIZONTAL_ALIGNMENT_LEFT
 	var view := ControllerMappingHand.new()
 	view.hand = hand
@@ -110,20 +112,20 @@ func _build_hand(hand: String, scene: Node3D, hand_bindings: ControllerBindings)
 	binding_buttons.merge(view.binding_buttons)
 
 func _build_editor() -> void:
-	editor = ControllerActionPopup.new()
-	editor.action_selected.connect(_assign)
+	editor = ChoicePopup.new(ControllerBindings.ACTIONS)
+	editor.selected.connect(_assign)
 	editor.closed.connect(_close_editor)
 	add_child(editor)
-	action_buttons = editor.action_buttons
+	action_buttons = editor.buttons
 
 func _build_footer() -> void:
 	footer = HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_END
-	footer.add_theme_constant_override("separation", 16)
+	footer.add_theme_constant_override("separation", Widgets.style.row_gap)
 	add_child(footer)
 	reset_button = Widgets.button("Reset to defaults", _reset, footer)
 	apply_button = Widgets.button("Apply changes", _apply, footer)
-	Widgets.accent(apply_button)
+	apply_button.theme_type_variation = &"AccentButton"
 
 func _adapt_layout() -> void:
 	hands.vertical = size.x < 780

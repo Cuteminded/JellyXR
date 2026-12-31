@@ -11,7 +11,7 @@ var busy := false
 func _ready() -> void:
 	button = Widgets.button("", _toggle, self)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	status = Widgets.label("", self, 18)
+	status = Widgets.label("", self, Widgets.style.hint_size)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.custom_minimum_size.x = 200
 	status.hide()

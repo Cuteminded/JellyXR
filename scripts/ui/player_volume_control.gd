@@ -7,11 +7,11 @@ var slider: HSlider
 var mute_button: Button
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 12)
+	add_theme_constant_override("separation", Widgets.style.control_gap)
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.custom_minimum_size = Vector2(190, 68)
-	panel.add_theme_stylebox_override("panel", Widgets.surface(Color("202a3d"), 12, 12))
+	panel.theme_type_variation = &"VolumePanel"
 	add_child(panel)
 	slider = HSlider.new()
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -22,23 +22,16 @@ func _ready() -> void:
 	slider.value = 100
 	slider.step = 1
 	slider.scrollable = false
-	var track := Widgets.surface(Color("445268"), 5)
-	track.content_margin_top = 5
-	track.content_margin_bottom = 5
-	slider.add_theme_stylebox_override("slider", track)
-	var fill := track.duplicate() as StyleBoxFlat
-	fill.bg_color = Color("6de3cf")
-	for state in ["grabber_area", "grabber_area_highlight"]: slider.add_theme_stylebox_override(state, fill)
-	for state in ["grabber", "grabber_highlight"]: slider.add_theme_icon_override(state, preload("res://assets/icons/material/timeline_grabber.svg"))
+	slider.theme_type_variation = &"VolumeSlider"
 	slider.value_changed.connect(func(value: float): volume_changed.emit(value / 100.0))
 	panel.add_child(slider)
 	mute_button = Widgets.button("", func(): mute_requested.emit(), self)
 	move_child(mute_button, 0)
 	mute_button.custom_minimum_size = Vector2(68, 68)
 	mute_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mute_button.add_theme_constant_override("icon_max_width", 32)
+	mute_button.add_theme_constant_override("icon_max_width", Widgets.style.volume_icon_size)
 	mute_button.toggle_mode = true
-	PlayerQuickAccess.style_button(mute_button, false)
+	mute_button.theme_type_variation = &"PlayerToggle"
 	update_volume(1.0, false)
 
 func update_volume(level: float, muted: bool) -> void:

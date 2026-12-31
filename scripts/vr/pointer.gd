@@ -16,7 +16,7 @@ func _ready() -> void:
 	if tracker == &"right_hand": active_pointer = self
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Color("6de3cf")
+	material.albedo_color = Widgets.style.accent
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	VrOverlayMaterial.apply_depth(material)
 	material.render_priority = 127

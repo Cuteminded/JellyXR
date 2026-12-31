@@ -9,10 +9,10 @@ var choices: VBoxContainer
 var loading := false
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 14)
-	Widgets.label("Movie parts", self, 28)
+	add_theme_constant_override("separation", Widgets.style.content_gap)
+	Widgets.label("Movie parts", self, Widgets.style.section_size)
 	choices = VBoxContainer.new()
-	choices.add_theme_constant_override("separation", 12)
+	choices.add_theme_constant_override("separation", Widgets.style.control_gap)
 	add_child(choices)
 	load_parts()
 
@@ -20,13 +20,13 @@ func load_parts() -> void:
 	if loading: return
 	loading = true
 	_clear_choices()
-	Widgets.label("Loading movie parts...", choices, 22)
+	Widgets.label("Loading movie parts...", choices)
 	var result := await api.movie_parts(item)
 	if not is_inside_tree(): return
 	loading = false
 	_clear_choices()
 	if not result.ok:
-		Widgets.label("Could not load movie parts. Try again.", choices, 22)
+		Widgets.label("Could not load movie parts. Try again.", choices)
 		Widgets.button("Retry", load_parts, choices)
 		return
 	var parts: Array = result.data.Items

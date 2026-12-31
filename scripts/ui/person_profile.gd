@@ -1,7 +1,6 @@
 extends PanelContainer
 
 const PREVIEW_LINES := 3
-const ACCENT := Color("78dfd0")
 const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
 var portrait := TextureRect.new()
@@ -11,21 +10,18 @@ var read_more: Button
 var facts: HBoxContainer
 
 func load_person(person: Dictionary, artwork: ArtworkLoader) -> void:
-	var panel := Widgets.surface(Color("162336"), 18, 26)
-	panel.set_border_width_all(1)
-	panel.border_color = Color("283a50")
-	add_theme_stylebox_override("panel", panel)
+	theme_type_variation = &"ProfilePanel"
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 32)
+	row.add_theme_constant_override("separation", Widgets.style.portrait_gap)
 	add_child(row)
 	_add_portrait(row, str(person.Name))
 	artwork.fetch_person(portrait, person)
 	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	summary.add_theme_constant_override("separation", 9)
+	summary.add_theme_constant_override("separation", Widgets.style.profile_gap)
 	row.add_child(summary)
-	_text(str(person.Name), summary, 42)
+	_text(str(person.Name), summary, Widgets.style.profile_title_size)
 	var credit: Variant = person.get("Role") if person.get("Role") else person.get("Type")
-	if credit and credit != "Person": _text(credit, summary, 22).add_theme_color_override("font_color", ACCENT)
+	if credit and credit != "Person": _text(credit, summary, Widgets.style.body_size).add_theme_color_override("font_color", Widgets.style.profile_accent)
 	_load_details(person, artwork)
 
 func _add_portrait(row: HBoxContainer, person_name: String) -> void:
@@ -33,13 +29,13 @@ func _add_portrait(row: HBoxContainer, person_name: String) -> void:
 	frame.custom_minimum_size = Vector2(220, 330)
 	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-	frame.add_theme_stylebox_override("panel", Widgets.surface(Color("233e50"), 12))
+	frame.theme_type_variation = &"PortraitFrame"
 	row.add_child(frame)
 	var names := person_name.split(" ", false)
 	var initials := person_name.left(1)
 	if names.size() > 1: initials += names[-1].left(1)
-	var initial := Widgets.label(initials.to_upper(), frame, 64)
-	initial.add_theme_color_override("font_color", ACCENT)
+	var initial := Widgets.label(initials.to_upper(), frame, Widgets.style.placeholder_size)
+	initial.add_theme_color_override("font_color", Widgets.style.profile_accent)
 	initial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	initial.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -53,7 +49,7 @@ func _load_details(person: Dictionary, artwork: ArtworkLoader) -> void:
 	var result := await artwork.api.details(str(person.Id))
 	if not is_inside_tree() or is_queued_for_deletion(): return
 	if not result.ok or not result.get("data") is Dictionary:
-		var error := _text("Could not load the profile.", summary, 20)
+		var error := _text("Could not load the profile.", summary, Widgets.style.metadata_size)
 		var retry := Widgets.button("Retry", _load_details.bind(person, artwork), summary)
 		retry.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		retry.pressed.connect(error.queue_free)
@@ -71,19 +67,14 @@ func _text(value: String, parent: Control, font_size: int) -> Label:
 	return label
 
 func _add_biography(value: String) -> void:
-	biography = _text(value, summary, 22)
-	biography.add_theme_constant_override("line_spacing", 4)
-	biography.add_theme_color_override("font_color", Color("d3dce8"))
+	biography = _text(value, summary, Widgets.style.body_size)
+	biography.add_theme_constant_override("line_spacing", Widgets.style.biography_line_spacing)
+	biography.add_theme_color_override("font_color", Widgets.style.biography)
 	biography.max_lines_visible = PREVIEW_LINES
 	read_more = Widgets.button("Read more", _toggle_biography, summary)
 	read_more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	read_more.custom_minimum_size.y = 44
-	read_more.add_theme_stylebox_override("normal", Widgets.surface(Color.TRANSPARENT, 12, 6))
-	for state in ["hover", "pressed", "focus"]:
-		var style: StyleBox = read_more.get_theme_stylebox(state).duplicate()
-		style.set_content_margin_all(6)
-		read_more.add_theme_stylebox_override(state, style)
-	read_more.add_theme_color_override("font_color", ACCENT)
+	read_more.theme_type_variation = &"ProfileLink"
 	read_more.hide()
 	biography.resized.connect(_update_preview)
 
@@ -102,16 +93,16 @@ func _add_facts(details: Dictionary) -> void:
 	if values.is_empty(): return
 	facts = HBoxContainer.new()
 	facts.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
-	facts.add_theme_constant_override("separation", 24)
+	facts.add_theme_constant_override("separation", Widgets.style.section_gap)
 	summary.add_child(facts)
 	for key in values:
 		var column := VBoxContainer.new()
 		if key == "Birthplace": column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		column.add_theme_constant_override("separation", 4)
+		column.add_theme_constant_override("separation", Widgets.style.label_gap)
 		facts.add_child(column)
-		var heading := Widgets.label(key, column, 18)
-		heading.add_theme_color_override("font_color", Color("9eb3ca"))
-		var value := Widgets.label(values[key], column, 21)
+		var heading := Widgets.label(key, column, Widgets.style.hint_size)
+		heading.add_theme_color_override("font_color", Widgets.style.fact_heading)
+		var value := Widgets.label(values[key], column, Widgets.style.description_size)
 		if key == "Birthplace": value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 static func life_dates(details: Dictionary, today: String) -> Dictionary:

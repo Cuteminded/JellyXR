@@ -46,6 +46,7 @@ func run_checks() -> void:
 	migrated.load_settings(legacy_path)
 	check(migrated.desktop_preview, "Existing settings keep the desktop preview enabled.")
 	check(migrated.menu_sounds, "Existing settings keep menu clicks enabled.")
+	check(migrated.ui_theme == "default", "Existing settings use the default theme.")
 	check(migrated.fixed_screen_mode == "fit", "Existing settings keep the whole picture on fixed screens.")
 	check(migrated.room_lighting == 100.0, "Existing settings preserve full room lighting.")
 	check(migrated.screen_lighting == 0.0, "Screen lighting defaults to off when no value was saved.")
@@ -66,6 +67,7 @@ func run_checks() -> void:
 	settings.follow_screen = true
 	settings.desktop_preview = false
 	settings.menu_sounds = false
+	settings.ui_theme = "twilight"
 	settings.playback_mode = "original"
 	settings.transcode_resolution = 1440
 	settings.transcode_max_fps = 60
@@ -83,11 +85,14 @@ func run_checks() -> void:
 	check(restored.follow_screen, "Screen following survives a restart.")
 	check(not restored.desktop_preview, "Turning off the desktop preview survives a restart.")
 	check(not restored.menu_sounds, "Muting menu sounds survives a restart.")
+	check(restored.ui_theme == "twilight", "The chosen theme survives a restart.")
 	check(restored.playback_mode == "original", "Playback preference survives a restart.")
 	check(restored.transcode_resolution == 1440, "The 2K transcoding preference survives a restart.")
 	check(restored.transcode_max_fps == 60, "The transcoding frame rate limit survives a restart.")
 	var config := ConfigFile.new()
 	config.load(path)
+	check(config.get_value("app", "theme") == "twilight", "The theme is stored with app preferences.")
+	config.set_value("app", "theme", "unavailable")
 	config.set_value("library", "sort_by", "Invalid")
 	config.set_value("library", "sort_order", "Invalid")
 	config.set_value("screen", "environment", "Invalid")
@@ -101,6 +106,7 @@ func run_checks() -> void:
 	restored.load_settings(path)
 	check(restored.library_sort_by == "SortName" and restored.library_sort_order == "Ascending", "Invalid sorting preferences use safe defaults.")
 	check(restored.environment == "Void", "Invalid environments fall back to Void.")
+	check(restored.ui_theme == "default", "An unavailable theme falls back to Default.")
 	check(restored.fixed_screen_mode == "fit", "Invalid fixed screen modes fall back to Fit.")
 	check(restored.room_lighting == 100.0, "Room lighting cannot exceed full brightness.")
 	check(restored.screen_lighting == 0.0, "Screen lighting cannot be negative.")
@@ -423,6 +429,27 @@ func run_checks() -> void:
 	print("Settings failures: ", failures)
 	quit(1 if failures else 0)
 
+func check_theme_popup(view: SettingsView, fixture: FixtureSettings) -> void:
+	var before := fixture.saves
+	var theme_button := view.app_controls.theme_button
+	var popup := view.app_controls.theme_popup
+	check(theme_button.text == "Themes" and theme_button.get_index() == 0, "Themes is the first row in General.")
+	check(theme_button.accessibility_name == "Themes, Default", "The theme button announces its title and current choice.")
+	theme_button.grab_focus()
+	theme_button.pressed.emit()
+	check(popup.visible and popup.heading.text == "Themes" and popup.buttons.keys() == JellyXRSettings.UI_THEMES.keys(), "Themes lists all available presets.")
+	check(popup.buttons.default.text == "Default" and popup.buttons.twilight.text == "Twilight", "The theme menu offers Default and Twilight.")
+	check(popup.buttons.default.button_pressed and popup.buttons.default.has_focus(true), "Keyboard focus starts on the selected theme.")
+	var cancel := InputEventKey.new()
+	cancel.keycode = KEY_ESCAPE
+	cancel.pressed = true
+	root.push_input(cancel)
+	check(not popup.visible and theme_button.has_focus(true), "Escape returns keyboard focus to the theme button.")
+	theme_button.pressed.emit()
+	view._show_section(SettingsView.INFO_SECTION)
+	check(not popup.visible and fixture.saves == before, "Leaving General dismisses the theme popup without saving.")
+	view._show_section(SettingsView.GENERAL_SECTION)
+
 func check_app_settings(view: SettingsView, fixture: FixtureSettings) -> void:
 	var before := fixture.saves
 	var button := view.navigation_buttons[SettingsView.GENERAL_SECTION]
@@ -434,6 +461,7 @@ func check_app_settings(view: SettingsView, fixture: FixtureSettings) -> void:
 	var app := view.sections[SettingsView.GENERAL_SECTION]
 	check(app.visible and not view.sections[5].visible and view.section_heading.text == "General", "General opens from the sidebar")
 	check(fixture.saves == before, "Opening General does not save settings")
+	check_theme_popup(view, fixture)
 	var capture_app := "--capture-app" in OS.get_cmdline_user_args()
 	if capture_app or "--capture" in OS.get_cmdline_user_args(): await capture("settings-app")
 	var sounds := app.find_children("*", "CheckButton", true, false)[0] as CheckButton

@@ -53,23 +53,23 @@ func _ready() -> void:
 	panel.theme = Widgets.theme()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.offset_top = -360
-	panel.add_theme_stylebox_override("panel", Widgets.surface(Color("101624db"), 22, 30))
+	panel.theme_type_variation = &"PlayerBar"
 	viewport.add_child(panel)
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 8)
+	body.add_theme_constant_override("separation", Widgets.style.compact_gap)
 	panel.add_child(body)
 	var metadata_row := HBoxContainer.new()
 	metadata_row.alignment = BoxContainer.ALIGNMENT_END
-	metadata_row.add_theme_constant_override("separation", 16)
+	metadata_row.add_theme_constant_override("separation", Widgets.style.row_gap)
 	body.add_child(metadata_row)
-	episode_label = Widgets.label("", metadata_row, 16)
+	episode_label = Widgets.label("", metadata_row, Widgets.style.caption_size)
 	episode_label.clip_text = true
 	episode_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	episode_label.add_theme_color_override("font_color", Color("a4aec0"))
+	episode_label.add_theme_color_override("font_color", Widgets.style.hint)
 	episode_label.hide()
-	hardware_decoding_notice = Widgets.label("Hardware decoding unavailable", metadata_row, 16)
+	hardware_decoding_notice = Widgets.label("Hardware decoding unavailable", metadata_row, Widgets.style.caption_size)
 	hardware_decoding_notice.size_flags_horizontal = Control.SIZE_SHRINK_END
-	hardware_decoding_notice.add_theme_color_override("font_color", Color("a4aec0"))
+	hardware_decoding_notice.add_theme_color_override("font_color", Widgets.style.hint)
 	hardware_decoding_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hardware_decoding_notice.hide()
 	metadata_row.hide()
@@ -77,7 +77,7 @@ func _ready() -> void:
 		metadata_row.visible = episode_label.visible or hardware_decoding_notice.visible)
 	hardware_decoding_notice.visibility_changed.connect(func():
 		metadata_row.visible = episode_label.visible or hardware_decoding_notice.visible)
-	title = Widgets.label("Now playing", body, 36)
+	title = Widgets.label("Now playing", body, Widgets.style.media_title_size)
 	title.clip_text = true
 	timeline = PlaybackTimeline.new()
 	body.add_child(timeline)
@@ -85,10 +85,11 @@ func _ready() -> void:
 	timeline.slider.tooltip_text = ""
 	timeline.slider.accessibility_name = "Seek to a time"
 	_build_controls(body)
-	tooltip = Widgets.label("", viewport, 20)
+	tooltip = Widgets.label("", viewport, Widgets.style.metadata_size)
+	tooltip.theme = Widgets.theme()
 	tooltip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tooltip.add_theme_stylebox_override("normal", Widgets.surface(Color("101624"), 8, 8))
+	tooltip.theme_type_variation = &"PlayerTooltip"
 	tooltip.hide()
 	_build_statistics(viewport)
 	bar.minimum_size_changed.connect(func(): _resize_viewport(quick_access.visible))
@@ -104,7 +105,7 @@ func _update_viewport() -> void:
 func _build_controls(parent: Control) -> void:
 	var row := HBoxContainer.new()
 	controls_row = row
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", Widgets.style.control_gap)
 	parent.add_child(row)
 	pause_button = _add_control("Pause", "pause", "pause", row)
 	stop_button = _add_control("Stop", "stop", "stop", row)
@@ -126,7 +127,7 @@ func _build_controls(parent: Control) -> void:
 func _add_submenu(label: String, key: String, icon_name: String) -> Button:
 	var button := _add_control(label, key, icon_name, controls_row)
 	button.toggle_mode = true
-	PlayerQuickAccess.style_button(button, false)
+	button.theme_type_variation = &"PlayerToggle"
 	button.pressed.connect(toggle_menu.bind(key))
 	submenu_buttons[key] = button
 	return button
@@ -197,9 +198,9 @@ func _add_control(label: String, action_name: String, icon_name: String, parent:
 	button.icon = load("res://assets/icons/material/%s.svg" % icon_name)
 	button.accessibility_name = label
 	button.custom_minimum_size = Vector2(68, 68)
-	PlayerQuickAccess.style_button(button, false)
+	button.theme_type_variation = &"PlayerButton"
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.add_theme_constant_override("icon_max_width", 34)
+	button.add_theme_constant_override("icon_max_width", Widgets.style.player_icon_size)
 	button.mouse_entered.connect(_show_tooltip.bind(button))
 	button.mouse_exited.connect(_hide_tooltip.bind(button))
 	button.focus_entered.connect(_show_tooltip.bind(button))

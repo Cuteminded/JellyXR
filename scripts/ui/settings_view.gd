@@ -70,9 +70,9 @@ func disable_screen_follow() -> void:
 	if is_instance_valid(follow_switch): follow_switch.set_pressed_no_signal(false)
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 20)
+	add_theme_constant_override("separation", Widgets.style.page_gap)
 	_build_navigation()
-	section_heading = Widgets.label(SECTION_TITLES[0], self, 28)
+	section_heading = Widgets.label(SECTION_TITLES[0], self, Widgets.style.section_size)
 	scroll = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -84,7 +84,7 @@ func _ready() -> void:
 	scroll.add_child(body)
 	for index in range(SECTION_TITLES.size()):
 		var section := VBoxContainer.new()
-		section.add_theme_constant_override("separation", 24)
+		section.add_theme_constant_override("separation", Widgets.style.section_gap)
 		section.visible = index == 0
 		body.add_child(section)
 		sections.append(section)
@@ -114,8 +114,8 @@ func _ready() -> void:
 func _build_navigation() -> void:
 	navigation = GridContainer.new()
 	navigation.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	navigation.add_theme_constant_override("v_separation", 8)
-	navigation.add_theme_constant_override("h_separation", 8)
+	navigation.add_theme_constant_override("v_separation", Widgets.style.compact_gap)
+	navigation.add_theme_constant_override("h_separation", Widgets.style.compact_gap)
 	navigation_host.add_child(navigation)
 	var group := ButtonGroup.new()
 	for index in range(SECTION_TITLES.size()):
@@ -128,12 +128,12 @@ func _build_navigation() -> void:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.icon = SECTION_ICONS[index]
 		button.expand_icon = true
-		button.add_theme_constant_override("icon_max_width", 24)
-		button.add_theme_constant_override("h_separation", 12)
-		button.add_theme_font_size_override("font_size", 19)
+		button.add_theme_constant_override("icon_max_width", Widgets.style.navigation_icon_size)
+		button.add_theme_constant_override("h_separation", Widgets.style.control_gap)
+		button.add_theme_font_size_override("font_size", Widgets.style.compact_size)
 		button.custom_minimum_size = Vector2(0, 60)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_style_control(button)
+		button.theme_type_variation = &"SettingsButton"
 		navigation_buttons.append(button)
 	navigation.move_child(navigation_buttons[ACCOUNT_SECTION], 0)
 
@@ -149,7 +149,7 @@ func _show_section(index: int) -> void:
 func _build_library(parent: VBoxContainer) -> void:
 	var library_card := _card(parent, "Library settings")
 	library_list = VBoxContainer.new()
-	library_list.add_theme_constant_override("separation", 6)
+	library_list.add_theme_constant_override("separation", Widgets.style.library_row_gap)
 	library_card.add_child(library_list)
 	library_popup = LibrarySettingsPopup.new()
 	library_popup.settings = settings
@@ -161,7 +161,7 @@ func _build_library(parent: VBoxContainer) -> void:
 	_hint("Home shows the newest additions first.", parent)
 	var order_card := _card(parent, "Sort order")
 	sort_order_choices = HBoxContainer.new()
-	sort_order_choices.add_theme_constant_override("separation", 12)
+	sort_order_choices.add_theme_constant_override("separation", Widgets.style.control_gap)
 	order_card.add_child(sort_order_choices)
 	var order_group := ButtonGroup.new()
 	for value in ["Ascending", "Descending"]:
@@ -170,8 +170,8 @@ func _build_library(parent: VBoxContainer) -> void:
 	_hint("Random ignores sort order.", order_card)
 	var sort_card := _card(parent, "Sort by")
 	sort_choices = GridContainer.new()
-	sort_choices.add_theme_constant_override("h_separation", 8)
-	sort_choices.add_theme_constant_override("v_separation", 8)
+	sort_choices.add_theme_constant_override("h_separation", Widgets.style.compact_gap)
+	sort_choices.add_theme_constant_override("v_separation", Widgets.style.compact_gap)
 	sort_card.add_child(sort_choices)
 	var group := ButtonGroup.new()
 	for option in JellyXRSettings.LIBRARY_SORT_OPTIONS:
@@ -190,7 +190,7 @@ func set_library_results(result: Dictionary) -> void:
 		return
 	if not result.ok:
 		_hint("Could not load libraries.", library_list)
-		_style_control(Widgets.button("Retry libraries", func(): retry_libraries_requested.emit(), library_list))
+		Widgets.button("Retry libraries", func(): retry_libraries_requested.emit(), library_list).theme_type_variation = &"SettingsButton"
 		return
 	for item in result.data.get("Items", []):
 		var id := str(item.get("Id", ""))
@@ -202,24 +202,21 @@ func _add_library_row(id: String, title: String, library_type: String) -> void:
 	var supported := UiShell.supports_library_type(library_type)
 	if library_list.get_child_count() > 0:
 		var divider := HSeparator.new()
-		var line := StyleBoxLine.new()
-		line.color = Color("2b384c")
-		line.thickness = 1
-		divider.add_theme_stylebox_override("separator", line)
+		divider.theme_type_variation = &"LibraryDivider"
 		library_list.add_child(divider)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", Widgets.style.row_gap)
 	library_list.add_child(row)
 	var labels := VBoxContainer.new()
 	labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	labels.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(labels)
-	var label := Widgets.label(title, labels, 20)
+	var label := Widgets.label(title, labels, Widgets.style.metadata_size)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var message := "Hidden from sidebar" if supported else "JellyXR doesn't support this library type yet."
-	var library_status := Widgets.label(message, labels, 17)
+	var library_status := Widgets.label(message, labels, Widgets.style.small_size)
 	library_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	library_status.add_theme_color_override("font_color", Color("a4aec0"))
+	library_status.add_theme_color_override("font_color", Widgets.style.hint)
 	if supported:
 		library_status.visible = settings.library_preferences(id).hidden
 		library_hidden_labels[id] = library_status
@@ -232,7 +229,7 @@ func _add_library_row(id: String, title: String, library_type: String) -> void:
 	if supported:
 		edit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		edit.pressed.connect(library_popup.edit.bind(id, title, edit, library_type == "boxsets"))
-	_style_control(edit)
+	edit.theme_type_variation = &"SettingsButton"
 	row.add_child(edit)
 
 func _library_preferences_saved(id: String) -> void:
@@ -253,7 +250,7 @@ func _save_controller_bindings() -> void:
 func _build_account(parent: VBoxContainer) -> void:
 	var card := _card(parent, "Jellyfin account")
 	var profile_row := HBoxContainer.new()
-	profile_row.add_theme_constant_override("separation", 12)
+	profile_row.add_theme_constant_override("separation", Widgets.style.control_gap)
 	card.add_child(profile_row)
 	profile_icon = TextureRect.new()
 	profile_icon.texture = SECTION_ICONS[ACCOUNT_SECTION]
@@ -266,7 +263,7 @@ func _build_account(parent: VBoxContainer) -> void:
 	var username := api.user_name if api != null and not api.user_name.is_empty() else "Unavailable"
 	_info_detail("Username", username, profile_row)
 	var button := Widgets.button("Sign out", func(): sign_out.emit(), card)
-	_style_control(button)
+	button.theme_type_variation = &"SettingsButton"
 
 func _load_account_photo() -> void:
 	if api == null or profile_artwork != null: return
@@ -286,8 +283,8 @@ func _build_info(parent: VBoxContainer) -> void:
 	var decoder_card := _card(parent, "Hardware video decoding")
 	hardware_labels["Startup check"] = _info_detail("Startup check", "Checking hardware decoders...", decoder_card)
 	decoder_codecs = HFlowContainer.new()
-	decoder_codecs.add_theme_constant_override("h_separation", 8)
-	decoder_codecs.add_theme_constant_override("v_separation", 8)
+	decoder_codecs.add_theme_constant_override("h_separation", Widgets.style.compact_gap)
+	decoder_codecs.add_theme_constant_override("v_separation", Widgets.style.compact_gap)
 	decoder_card.add_child(decoder_codecs)
 	decoder_codecs.hide()
 	decoder_card.add_child(HSeparator.new())
@@ -301,10 +298,10 @@ func _build_info(parent: VBoxContainer) -> void:
 func _info_detail(title: String, value: String, parent: Container) -> Label:
 	var row := VBoxContainer.new()
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 4)
+	row.add_theme_constant_override("separation", Widgets.style.label_gap)
 	parent.add_child(row)
 	_hint(title, row)
-	var label := Widgets.label(value, row, 24)
+	var label := Widgets.label(value, row, Widgets.style.label_size)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.accessibility_name = title + ": " + value
 	return label
@@ -357,12 +354,9 @@ func _refresh_decoder_summary(summary: String) -> void:
 	label.accessibility_name = "Startup check: " + label.text
 	for codec in codecs.trim_suffix(".").split(", ", false):
 		var badge := PanelContainer.new()
-		var style := Widgets.surface(Color("24344a"), 8, 10)
-		style.content_margin_top = 5
-		style.content_margin_bottom = 5
-		badge.add_theme_stylebox_override("panel", style)
+		badge.theme_type_variation = &"CodecBadge"
 		decoder_codecs.add_child(badge)
-		Widgets.label(codec, badge, 20)
+		Widgets.label(codec, badge, Widgets.style.metadata_size)
 	decoder_codecs.visible = decoder_codecs.get_child_count() > 0
 
 func _controller_name(tracker_name: StringName) -> String:
@@ -376,7 +370,7 @@ func _build_playback(parent: VBoxContainer) -> void:
 	if not original_playback_available:
 		_hint("Turn off picture subtitles to use Original during playback.", parent)
 	playback_choices = VBoxContainer.new()
-	playback_choices.add_theme_constant_override("separation", 12)
+	playback_choices.add_theme_constant_override("separation", Widgets.style.control_gap)
 	parent.add_child(playback_choices)
 	var group := ButtonGroup.new()
 	for option in [
@@ -437,10 +431,10 @@ func _select_fixed_screen_mode(mode: String) -> void:
 func _build_screen_position(parent: VBoxContainer) -> void:
 	parent = _card(parent)
 	var header := HFlowContainer.new()
-	header.add_theme_constant_override("h_separation", 18)
-	header.add_theme_constant_override("v_separation", 12)
+	header.add_theme_constant_override("h_separation", Widgets.style.group_gap)
+	header.add_theme_constant_override("v_separation", Widgets.style.control_gap)
 	parent.add_child(header)
-	Widgets.label("Screen position", header, 26).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	Widgets.label("Screen position", header, Widgets.style.panel_title_size).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset_screen_button = Widgets.button("Reset to defaults", _reset_screen, header)
 	reset_screen_button.tooltip_text = "Reset screen size and position. Keep your environment and video format."
 	if projection_mode != VideoProjection.Mode.SCREEN:
@@ -449,8 +443,8 @@ func _build_screen_position(parent: VBoxContainer) -> void:
 		_hint("%s has a fixed screen. Choose Void or Passthrough on the Environment page to adjust it." % settings.environment, parent)
 	screen_dimensions = GridContainer.new()
 	screen_dimensions.columns = 2
-	screen_dimensions.add_theme_constant_override("h_separation", 24)
-	screen_dimensions.add_theme_constant_override("v_separation", 18)
+	screen_dimensions.add_theme_constant_override("h_separation", Widgets.style.section_gap)
+	screen_dimensions.add_theme_constant_override("v_separation", Widgets.style.group_gap)
 	parent.add_child(screen_dimensions)
 	for entry in [["Width", "width", 1.5, 7.0, " m"], ["Distance", "distance", 1.5, 8.0, " m"], ["Height", "height", -2.0, 2.0, " m"], ["Curvature", "curvature", 0.0, 1.2, ""]]:
 		var slider := ScreenPositionSlider.add_setting(entry, screen_dimensions, settings, _screen_adjusted.bind(entry[1]), _save)
@@ -464,7 +458,7 @@ func _screen_adjusted(delta: float, key: String) -> void:
 
 func _build_environment(parent: VBoxContainer) -> void:
 	environment_choices = VBoxContainer.new()
-	environment_choices.add_theme_constant_override("separation", 16)
+	environment_choices.add_theme_constant_override("separation", Widgets.style.row_gap)
 	parent.add_child(environment_choices)
 	var adjustable := _card(environment_choices, "Adjustable screen")
 	var fixed := _card(environment_choices, "Fixed screen")

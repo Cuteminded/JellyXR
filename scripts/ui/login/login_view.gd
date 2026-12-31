@@ -8,8 +8,6 @@ signal cancelled
 
 const PublicUsers = preload("res://scripts/ui/login/public_users.gd")
 const ServerDiscovery = preload("res://scripts/jellyfin/server_discovery.gd")
-const SECONDARY := Color("b0bbce")
-const ACCENT := Color("6de3cf")
 const FORM_WIDTH := 680
 const ACCOUNT_WIDTH := 1100
 
@@ -42,7 +40,7 @@ func _ready() -> void:
 	center.size_flags_horizontal = SIZE_EXPAND_FILL
 	center.size_flags_vertical = SIZE_EXPAND_FILL
 	scroll.add_child(center)
-	body.add_theme_constant_override("separation", 26)
+	body.add_theme_constant_override("separation", Widgets.style.login_gap)
 	center.add_child(body)
 	resized.connect(_fit)
 	_fit()
@@ -57,7 +55,7 @@ func _fit() -> void:
 	if header: header.vertical = scroll.size.x < 680
 	if columns:
 		columns.vertical = wide and scroll.size.x < 820
-		columns.add_theme_constant_override("separation", 28 if columns.vertical else 52)
+		columns.add_theme_constant_override("separation", Widgets.style.column_gap if columns.vertical else Widgets.style.login_column_gap)
 
 func _logo(parent: Control, width: int) -> void:
 	var logo := TextureRect.new()
@@ -71,13 +69,10 @@ func _logo(parent: Control, width: int) -> void:
 func _form(parent: Control) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = SIZE_EXPAND_FILL
-	var surface := Widgets.surface(Color("151f31"), 24, 32)
-	surface.set_border_width_all(1)
-	surface.border_color = Color("2c394f")
-	panel.add_theme_stylebox_override("panel", surface)
+	panel.theme_type_variation = &"LoginPanel"
 	parent.add_child(panel)
 	var form := VBoxContainer.new()
-	form.add_theme_constant_override("separation", 18)
+	form.add_theme_constant_override("separation", Widgets.style.group_gap)
 	panel.add_child(form)
 	return form
 
@@ -91,28 +86,28 @@ func _edit(field: LineEdit, type: VRKeyboard.FieldType) -> void:
 	if field.editable and field.has_focus() and is_inside_tree(): keyboard.edit(field, type)
 
 func _note(text: String, parent: Control) -> Label:
-	var label := Widgets.label(text, parent, 19)
+	var label := Widgets.label(text, parent, Widgets.style.compact_size)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_color_override("font_color", SECONDARY)
+	label.add_theme_color_override("font_color", Widgets.style.secondary)
 	return label
 
 func show_server(saved_address: String) -> void:
 	_logo(body, 354)
 	var form := _form(body)
-	Widgets.label("Connect to Jellyfin", form, 34)
+	Widgets.label("Connect to Jellyfin", form, Widgets.style.page_title_size)
 	discovered = VBoxContainer.new()
-	discovered.add_theme_constant_override("separation", 8)
+	discovered.add_theme_constant_override("separation", Widgets.style.compact_gap)
 	discovered.hide()
 	form.add_child(discovered)
 	var entry := VBoxContainer.new()
-	entry.add_theme_constant_override("separation", 8)
+	entry.add_theme_constant_override("separation", Widgets.style.compact_gap)
 	form.add_child(entry)
-	Widgets.label("Server address", entry, 20)
+	Widgets.label("Server address", entry, Widgets.style.metadata_size)
 	address = _field(entry, "https://jellyfin.example.com", false, VRKeyboard.FieldType.SERVER_ADDRESS)
 	address.text = saved_address
 	address.text_submitted.connect(server_selected.emit)
-	Widgets.accent(Widgets.button("Connect", func(): server_selected.emit(address.text), form))
+	Widgets.button("Connect", func(): server_selected.emit(address.text), form).theme_type_variation = &"AccentButton"
 	message = _note("", body)
 	discovery = ServerDiscovery.new()
 	discovery.servers_changed.connect(set_discovered_servers)
@@ -125,7 +120,7 @@ func set_discovered_servers(servers: Array) -> void:
 	discovered.visible = not servers.is_empty()
 	_fit()
 	if servers.is_empty(): return
-	Widgets.label("Local servers", discovered, 20)
+	Widgets.label("Local servers", discovered, Widgets.style.metadata_size)
 	for server in servers: _add_server(server.Name, server.Address)
 
 func _add_server(title: String, url: String) -> void:
@@ -135,21 +130,21 @@ func _add_server(title: String, url: String) -> void:
 	button.disabled = busy
 	var row := HBoxContainer.new()
 	row.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", Widgets.style.row_gap)
 	button.add_child(row)
 	row.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 16)
 	if not title.is_empty():
-		var server_name := Widgets.label(title, row, 21)
+		var server_name := Widgets.label(title, row, Widgets.style.description_size)
 		server_name.size_flags_horizontal = SIZE_EXPAND_FILL
 		server_name.clip_text = true
 		server_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var location := Widgets.label(url, row, 18)
+	var location := Widgets.label(url, row, Widgets.style.hint_size)
 	location.size_flags_horizontal = SIZE_EXPAND_FILL
 	location.size_flags_stretch_ratio = 1.5
 	location.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if not title.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
 	location.clip_text = true
 	location.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	location.add_theme_color_override("font_color", SECONDARY)
+	location.add_theme_color_override("font_color", Widgets.style.secondary)
 
 func _select_server(url: String) -> void:
 	address.text = url
@@ -171,7 +166,7 @@ func show_accounts(server_name: String, url: String) -> void:
 
 func _server_header(server_name: String, url: String) -> void:
 	header = BoxContainer.new()
-	header.add_theme_constant_override("separation", 20)
+	header.add_theme_constant_override("separation", Widgets.style.page_gap)
 	body.add_child(header)
 	_logo(header, 180)
 	var server := VBoxContainer.new()
@@ -179,25 +174,25 @@ func _server_header(server_name: String, url: String) -> void:
 	server.size_flags_vertical = SIZE_SHRINK_CENTER
 	header.add_child(server)
 	for value in [server_name, url]:
-		var label := Widgets.label(value, server, 23 if value == server_name else 18)
+		var label := Widgets.label(value, server, Widgets.style.server_size if value == server_name else Widgets.style.hint_size)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.clip_text = true
 		label.tooltip_text = value
 		label.mouse_filter = MOUSE_FILTER_PASS
-		if value == url: label.add_theme_color_override("font_color", SECONDARY)
+		if value == url: label.add_theme_color_override("font_color", Widgets.style.secondary)
 	var change := Widgets.button("Change server", change_server.emit, header)
 	change.size_flags_vertical = SIZE_SHRINK_CENTER
-	change.add_theme_font_size_override("font_size", 19)
+	change.add_theme_font_size_override("font_size", Widgets.style.compact_size)
 
 func _build_credentials(form: VBoxContainer) -> void:
-	Widgets.label("Sign in", form, 32)
+	Widgets.label("Sign in", form, Widgets.style.form_title_size)
 	username = _field(form, "Username")
 	password = _field(form, "Password", true)
 	username.text_submitted.connect(func(_value: String): password.grab_focus())
 	password.text_submitted.connect(func(_value: String): _sign_in())
 	var sign_in := Widgets.button("Sign in", _sign_in, form)
-	Widgets.accent(sign_in)
+	sign_in.theme_type_variation = &"AccentButton"
 	sign_in.size_flags_vertical = SIZE_EXPAND_FILL
 	Widgets.button("Quick Connect", quick_connect_requested.emit, form).size_flags_vertical = SIZE_EXPAND_FILL
 
@@ -231,17 +226,17 @@ func _sign_in() -> void:
 func show_code(code: String) -> void:
 	_logo(body, 300)
 	var form := _form(body)
-	Widgets.label("Quick Connect", form, 34).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	Widgets.label("Quick Connect", form, Widgets.style.page_title_size).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_note("Open Quick Connect in Jellyfin on your phone or computer and approve this code.", form)
-	var digits := Widgets.label(code, form, 68)
+	var digits := Widgets.label(code, form, Widgets.style.code_size)
 	digits.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	digits.add_theme_color_override("font_color", ACCENT)
+	digits.add_theme_color_override("font_color", Widgets.style.accent)
 	Widgets.button("Cancel", cancelled.emit, form)
 	message = _note("", body)
 
 func set_message(text: String, error := false) -> void:
 	message.text = text
-	message.add_theme_color_override("font_color", Color("ffafa8") if error else SECONDARY)
+	message.add_theme_color_override("font_color", Widgets.style.error if error else Widgets.style.secondary)
 
 func set_busy(text: String) -> void:
 	busy = not text.is_empty()

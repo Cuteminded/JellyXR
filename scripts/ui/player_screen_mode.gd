@@ -12,14 +12,14 @@ var projection_buttons: Dictionary = {}
 var swap_button: CheckButton
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 10)
-	Widgets.label("Projection", self, 20)
+	add_theme_constant_override("separation", Widgets.style.list_gap)
+	Widgets.label("Projection", self, Widgets.style.metadata_size)
 	var projections := _grid(3)
 	var projection_group := ButtonGroup.new()
 	for entry in [["Screen", VideoProjection.Mode.SCREEN], ["180°", VideoProjection.Mode.EQUIRECTANGULAR_180], ["360°", VideoProjection.Mode.EQUIRECTANGULAR]]:
 		projection_buttons[entry[1]] = _choice(entry[0], projection_group, projections, func(): projection_selected.emit(entry[1]))
 	add_child(HSeparator.new())
-	Widgets.label("Picture format", self, 20)
+	Widgets.label("Picture format", self, Widgets.style.metadata_size)
 	var stereo_group := ButtonGroup.new()
 	stereo_buttons[Stereo.Mode.MONO] = _choice("2D", stereo_group, self, func(): stereo_selected.emit(Stereo.Mode.MONO))
 	var formats := _grid(2)
@@ -31,16 +31,16 @@ func _ready() -> void:
 	swap_button.text = "Swap left and right eyes"
 	swap_button.accessibility_name = swap_button.text
 	swap_button.custom_minimum_size.y = 48
-	swap_button.add_theme_font_size_override("font_size", 18)
-	PlayerQuickAccess.style_button(swap_button)
+	swap_button.add_theme_font_size_override("font_size", Widgets.style.hint_size)
+	swap_button.theme_type_variation = &"MenuSwitch"
 	swap_button.toggled.connect(func(enabled: bool): eyes_swapped.emit(enabled))
 	add_child(swap_button)
 
 func _grid(columns: int) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = columns
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("h_separation", Widgets.style.compact_gap)
+	grid.add_theme_constant_override("v_separation", Widgets.style.compact_gap)
 	add_child(grid)
 	return grid
 
@@ -51,8 +51,8 @@ func _choice(label: String, group: ButtonGroup, parent: Node, callback: Callable
 	button.button_group = group
 	button.custom_minimum_size = Vector2(0, 48)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 18)
-	PlayerQuickAccess.style_button(button)
+	button.add_theme_font_size_override("font_size", Widgets.style.hint_size)
+	button.theme_type_variation = &"MenuChoice"
 	return button
 
 func refresh() -> void:

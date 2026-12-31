@@ -30,6 +30,7 @@ var subtitle_overlay := SubtitleOverlay.new()
 
 func _ready() -> void:
 	settings.load_settings()
+	Widgets.load_preset(settings.ui_theme)
 	api.device_id = settings.device_id
 	add_child(api)
 	playback.setup(self, api, settings)

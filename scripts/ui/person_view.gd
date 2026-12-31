@@ -13,12 +13,12 @@ func _ready() -> void:
 	show_hero = false
 	hide_empty_section = true
 	search_row = HBoxContainer.new()
-	search_row.add_theme_constant_override("separation", 12)
+	search_row.add_theme_constant_override("separation", Widgets.style.control_gap)
 	add_child(search_row)
 	back_button = Widgets.button("Back to title", back_requested.emit, search_row)
 	content_header = profile
 	var message := Label.new()
-	message.add_theme_font_size_override("font_size", 18)
+	message.add_theme_font_size_override("font_size", Widgets.style.hint_size)
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.connect(func(value: String):
 		message.text = value

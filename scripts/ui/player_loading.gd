@@ -13,8 +13,9 @@ class Spinner extends Control:
 
 	func _draw() -> void:
 		var center := size / 2.0
-		draw_arc(center, 25.0, 0.0, TAU, 48, Color("34435b"), 5.0, true)
-		draw_arc(center, 25.0, angle, angle + TAU * 0.7, 40, Color("6de3cf"), 5.0, true)
+		var style := Widgets.style
+		draw_arc(center, style.spinner_radius, 0.0, TAU, 48, style.button_active, style.spinner_width, true)
+		draw_arc(center, style.spinner_radius, angle, angle + TAU * 0.7, 40, style.accent, style.spinner_width, true)
 
 var viewport: SubViewport
 var spinner: Spinner
@@ -41,18 +42,18 @@ func _ready() -> void:
 	panel.theme = Widgets.theme()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.add_theme_stylebox_override("panel", Widgets.surface(Color("101624ed"), 22, 18))
+	panel.theme_type_variation = &"LoadingPanel"
 	viewport.add_child(panel)
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 8)
+	body.add_theme_constant_override("separation", Widgets.style.compact_gap)
 	panel.add_child(body)
 	spinner = Spinner.new()
 	spinner.custom_minimum_size = Vector2(64, 64)
 	body.add_child(spinner)
-	episode_title = Widgets.label("", body, 22)
+	episode_title = Widgets.label("", body)
 	episode_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	episode_title.clip_text = true
-	label = Widgets.label("Loading video...", body, 28)
+	label = Widgets.label("Loading video...", body, Widgets.style.section_size)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cancel_button = Widgets.button("Cancel autoplay", func(): cancelled.emit(), body)
 	visibility_changed.connect(_update_viewport)

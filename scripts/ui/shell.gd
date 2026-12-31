@@ -29,8 +29,6 @@ var settings_mode := false
 var buttons: Dictionary = {}
 var library_types: Dictionary = {}
 var library_empty_message: Label
-var rail_background: StyleBoxFlat
-var main_background: StyleBoxFlat
 var main_content: VBoxContainer
 var content_loading: CenterContainer
 var content_reveal_delay := 0.40
@@ -43,22 +41,21 @@ func _ready() -> void:
 	offset_right = -24
 	offset_top = 24
 	offset_bottom = -24
-	add_theme_constant_override("separation", 24)
+	add_theme_constant_override("separation", Widgets.style.section_gap)
 	rail = PanelContainer.new()
 	rail.custom_minimum_size.x = 250
-	rail_background = Widgets.surface(Color("111827"), 24, 14)
-	rail.add_theme_stylebox_override("panel", rail_background)
+	rail.theme_type_variation = &"SidebarPanel"
 	add_child(rail)
 	var navigation := VBoxContainer.new()
-	navigation.add_theme_constant_override("separation", 12)
+	navigation.add_theme_constant_override("separation", Widgets.style.control_gap)
 	rail.add_child(navigation)
 	_add_logo_button(navigation)
 	home = Widgets.button("Home", _home_pressed, navigation)
 	_style_navigation_button(home, preload("res://assets/icons/material/home.svg"))
 	favourites = Widgets.button(FAVOURITES_TITLE, func(): navigate.emit(FAVOURITES_ID, FAVOURITES_TITLE), navigation)
 	_style_navigation_button(favourites, preload("res://assets/icons/favourite.svg"))
-	navigation_heading = Widgets.label("LIBRARIES", navigation, 14)
-	navigation_heading.add_theme_color_override("font_color", Color("a4aec0"))
+	navigation_heading = Widgets.label("LIBRARIES", navigation, Widgets.style.eyebrow_size)
+	navigation_heading.add_theme_color_override("font_color", Widgets.style.hint)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -69,7 +66,7 @@ func _ready() -> void:
 	scroll.add_child(lists)
 	libraries = VBoxContainer.new()
 	libraries.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	libraries.add_theme_constant_override("separation", 10)
+	libraries.add_theme_constant_override("separation", Widgets.style.list_gap)
 	lists.add_child(libraries)
 	settings_navigation = VBoxContainer.new()
 	settings_navigation.hide()
@@ -80,22 +77,21 @@ func _ready() -> void:
 	_style_navigation_button(exit_button, preload("res://assets/icons/material/logout.svg"))
 	var main := PanelContainer.new()
 	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_background = Widgets.surface(Color("101624"), 24, 28)
-	main.add_theme_stylebox_override("panel", main_background)
+	main.theme_type_variation = &"MainPanel"
 	add_child(main)
 	var body := VBoxContainer.new()
 	main_content = body
-	body.add_theme_constant_override("separation", 18)
+	body.add_theme_constant_override("separation", Widgets.style.group_gap)
 	main.add_child(body)
-	heading = Widgets.label("", body, 34)
+	heading = Widgets.label("", body, Widgets.style.page_title_size)
 	page = VBoxContainer.new()
-	page.add_theme_constant_override("separation", 14)
+	page.add_theme_constant_override("separation", Widgets.style.content_gap)
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(page)
-	status = Widgets.label("", body, 18)
+	status = Widgets.label("", body, Widgets.style.hint_size)
 	status.hide()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.add_theme_color_override("font_color", Color("a4aec0"))
+	status.add_theme_color_override("font_color", Widgets.style.hint)
 	content_loading = CenterContainer.new()
 	main.add_child(content_loading)
 	var spinner := PlayerLoading.Spinner.new()
@@ -109,9 +105,7 @@ func _add_logo_button(navigation: VBoxContainer) -> void:
 	downloads_button = Widgets.button("", func(): navigate.emit(DOWNLOADS_ID, DOWNLOADS_TITLE), navigation)
 	downloads_button.custom_minimum_size = Vector2(180, 72)
 	downloads_button.accessibility_name = "JellyXR Downloads"
-	var logo_background := StyleBoxEmpty.new()
-	downloads_button.add_theme_stylebox_override("normal", logo_background)
-	downloads_button.add_theme_stylebox_override("hover", logo_background)
+	downloads_button.theme_type_variation = &"LogoButton"
 	var logo := TextureRect.new()
 	logo.texture = preload("res://assets/logo/jellyxr-wordmark.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -147,7 +141,7 @@ func set_signed_in(value: bool) -> void:
 	if not value:
 		heading.text = ""
 		clear_libraries()
-		Widgets.label("Sign in to browse", libraries, 17)
+		Widgets.label("Sign in to browse", libraries, Widgets.style.small_size)
 
 func set_settings_mode(enabled: bool) -> void:
 	settings_mode = enabled
@@ -193,7 +187,7 @@ func set_libraries(items: Array, settings: JellyXRSettings = null) -> void:
 		_style_navigation_button(button, _library_icon(library_type))
 		buttons[id] = button
 		library_types[id] = library_type
-	library_empty_message = Widgets.label("", libraries, 17)
+	library_empty_message = Widgets.label("", libraries, Widgets.style.small_size)
 	library_empty_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	refresh_library_visibility(settings)
 	select(selected_id, heading.text)
@@ -219,9 +213,9 @@ func _style_navigation_button(button: Button, icon: Texture2D) -> void:
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.icon = icon
 	button.expand_icon = true
-	button.add_theme_constant_override("icon_max_width", 24)
-	button.add_theme_constant_override("h_separation", 10)
-	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_constant_override("icon_max_width", Widgets.style.navigation_icon_size)
+	button.add_theme_constant_override("h_separation", Widgets.style.list_gap)
+	button.add_theme_font_size_override("font_size", Widgets.style.hint_size)
 
 func _library_icon(library_type: String) -> Texture2D:
 	match library_type:
@@ -239,5 +233,5 @@ func select(id: String, title: String) -> void:
 	all[FAVOURITES_ID] = favourites
 	for key in all:
 		var button: Button = all[key]
-		button.add_theme_stylebox_override("normal", Widgets.surface(Color("2b4b50") if key == id else Color("182234"), 12, 16))
+		button.theme_type_variation = &"SelectedNavigationButton" if key == id else &"NavigationButton"
 

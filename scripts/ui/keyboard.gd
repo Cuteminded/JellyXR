@@ -5,7 +5,6 @@ enum FieldType { TEXT, SERVER_ADDRESS, SEARCH }
 
 const KEY_WIDTH := 64
 const KEY_HEIGHT := 60
-const KEY_GAP := 8
 const BACKSPACE_REPEAT_DELAY := 0.35
 const BACKSPACE_REPEAT_INTERVAL := 0.07
 const SHIFTED_SYMBOLS := {
@@ -28,17 +27,10 @@ var backspace_repeat := Timer.new()
 
 func _ready() -> void:
 	theme = Widgets.theme()
-	_style_keys()
-	var background := Widgets.surface(Color("131d2b"), 24, 20)
-	background.set_border_width_all(2)
-	background.border_color = Color("41526a")
-	background.shadow_color = Color(0, 0, 0, 0.45)
-	background.shadow_size = 12
-	background.shadow_offset = Vector2(0, 6)
-	add_theme_stylebox_override("panel", background)
+	theme_type_variation = &"KeyboardPanel"
 
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 14)
+	body.add_theme_constant_override("separation", Widgets.style.content_gap)
 	add_child(body)
 	_build_header(body)
 	_build_editor(body)
@@ -51,7 +43,7 @@ func _ready() -> void:
 
 func _build_header(body: VBoxContainer) -> void:
 	var header := _row(body)
-	heading = Widgets.label("", header, 22)
+	heading = Widgets.label("", header)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -62,14 +54,14 @@ func _build_editor(body: VBoxContainer) -> void:
 	var row := _row(body)
 	editor = Widgets.input("", row)
 	editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	editor.add_theme_font_size_override("font_size", 25)
+	editor.add_theme_font_size_override("font_size", Widgets.style.key_size)
 	editor.text_changed.connect(func(_value: String): _sync_target())
 	editor.text_submitted.connect(func(_value: String): _submit())
 
 	password_toggle = _toggle_key(row, "", func(): _set_password_masked(not editor.secret), 1.0)
 	password_toggle.focus_mode = Control.FOCUS_ACCESSIBILITY
 	password_toggle.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	password_toggle.add_theme_constant_override("icon_max_width", 28)
+	password_toggle.add_theme_constant_override("icon_max_width", Widgets.style.action_icon_size)
 	password_toggle.hide()
 	hidden.connect(func():
 		if password_toggle.visible: _set_password_masked(true))
@@ -84,7 +76,7 @@ func _set_password_masked(masked: bool) -> void:
 func _build_keys(body: VBoxContainer) -> void:
 	var keys := VBoxContainer.new()
 	keys.layout_direction = Control.LAYOUT_DIRECTION_LTR
-	keys.add_theme_constant_override("separation", KEY_GAP)
+	keys.add_theme_constant_override("separation", Widgets.style.key_gap)
 	body.add_child(keys)
 
 	url_shortcuts = _row(keys)
@@ -104,7 +96,7 @@ func _build_keys(body: VBoxContainer) -> void:
 	caps_lock = _toggle_key(home, "Caps Lock", _refresh_keys, 1.75)
 	_character_keys(home, "asdfghjkl;'")
 	submit_key = _key(home, "Enter", _submit, 2.25, true)
-	Widgets.accent(submit_key)
+	submit_key.theme_type_variation = &"KeyboardSubmit"
 
 	var bottom := _row(keys)
 	_add_shift(bottom, 2.25)
@@ -117,13 +109,13 @@ func _build_keys(body: VBoxContainer) -> void:
 func _row(parent: VBoxContainer, alignment := BoxContainer.ALIGNMENT_BEGIN) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = alignment
-	row.add_theme_constant_override("separation", KEY_GAP)
+	row.add_theme_constant_override("separation", Widgets.style.key_gap)
 	parent.add_child(row)
 	return row
 
 func _key(row: HBoxContainer, label: String, action: Callable, units: float, modifier := false) -> Button:
 	var key := Widgets.button(label, action, row)
-	key.custom_minimum_size = Vector2(units * (KEY_WIDTH + KEY_GAP) - KEY_GAP, KEY_HEIGHT)
+	key.custom_minimum_size = Vector2(units * (KEY_WIDTH + Widgets.style.key_gap) - Widgets.style.key_gap, KEY_HEIGHT)
 	key.focus_mode = Control.FOCUS_NONE
 	key.theme_type_variation = &"KeyboardModifier" if modifier else &"KeyboardKey"
 	return key
@@ -142,10 +134,10 @@ func _character_key(row: HBoxContainer, character: String, units := 1.0) -> void
 	var key := _key(row, character, _type.bind(character), units)
 	character_keys[character] = key
 	if character in SHIFTED_SYMBOLS:
-		var legend := Widgets.label(SHIFTED_SYMBOLS[character], key, 16)
+		var legend := Widgets.label(SHIFTED_SYMBOLS[character], key, Widgets.style.caption_size)
 		legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		legend.position = Vector2(9, 3)
-		legend.add_theme_color_override("font_color", Color("b8c5d6"))
+		legend.add_theme_color_override("font_color", Widgets.style.key_legend)
 		symbol_legends[character] = legend
 
 func _add_shift(row: HBoxContainer, units: float) -> void:
@@ -160,28 +152,6 @@ func _add_backspace(row: HBoxContainer) -> void:
 	key.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	key.button_up.connect(backspace_repeat.stop)
 	visibility_changed.connect(backspace_repeat.stop)
-
-func _style_keys() -> void:
-	theme.set_type_variation(&"KeyboardKey", &"Button")
-	theme.set_type_variation(&"KeyboardModifier", &"Button")
-	theme.set_type_variation(&"KeyboardToggle", &"KeyboardModifier")
-	theme.set_font_size(&"font_size", &"KeyboardKey", 25)
-	theme.set_font_size(&"font_size", &"KeyboardModifier", 19)
-	for type in [&"KeyboardKey", &"KeyboardModifier"]:
-		var fill := Color("2c3b50") if type == &"KeyboardKey" else Color("202e40")
-		theme.set_stylebox(&"normal", type, _keycap(fill, Color("475970"), 4))
-		theme.set_stylebox(&"hover", type, _keycap(Color("40546b"), Color("6de3cf"), 4))
-		theme.set_stylebox(&"pressed", type, _keycap(Color("254d50"), Color("6de3cf"), 2))
-		theme.set_stylebox(&"hover_pressed", type, _keycap(Color("345f62"), Color("a5f2e5"), 2))
-	theme.set_stylebox(&"pressed", &"KeyboardToggle", _keycap(Widgets.SELECTED_BUTTON_COLOR, Color("6de3cf"), 2))
-	theme.set_stylebox(&"hover_pressed", &"KeyboardToggle", _keycap(Widgets.SELECTED_BUTTON_COLOR, Color("a5f2e5"), 2))
-
-func _keycap(fill: Color, edge: Color, bottom: int) -> StyleBoxFlat:
-	var cap := Widgets.surface(fill, 9, 8)
-	cap.border_color = edge
-	cap.set_border_width_all(1)
-	cap.border_width_bottom = bottom
-	return cap
 
 func _fit_viewport() -> void:
 	var viewport_size := get_viewport_rect().size

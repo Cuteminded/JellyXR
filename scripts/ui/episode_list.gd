@@ -31,7 +31,7 @@ var _pending_scroll := 0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(reload_status, false, Node.INTERNAL_MODE_BACK)
-	_reload_label = Widgets.label("", reload_status, 22)
+	_reload_label = Widgets.label("", reload_status)
 	_retry = Widgets.button("Retry episodes", _retry_reload, reload_status)
 	reload_status.hide()
 	item_rect_changed.connect(_queue_layout)

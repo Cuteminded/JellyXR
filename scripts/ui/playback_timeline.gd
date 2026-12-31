@@ -11,9 +11,9 @@ var buffered_bar: ProgressBar
 func _ready() -> void:
 	var times := HBoxContainer.new()
 	add_child(times)
-	elapsed_label = Widgets.label("0:00", times, 20)
+	elapsed_label = Widgets.label("0:00", times, Widgets.style.metadata_size)
 	elapsed_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	duration_label = Widgets.label("--:--", times, 20)
+	duration_label = Widgets.label("--:--", times, Widgets.style.metadata_size)
 	var track_area := Control.new()
 	track_area.custom_minimum_size.y = 56
 	add_child(track_area)
@@ -21,29 +21,19 @@ func _ready() -> void:
 	buffered_bar.show_percentage = false
 	buffered_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	buffered_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	buffered_bar.offset_top = 23
-	buffered_bar.offset_bottom = 33
-	buffered_bar.add_theme_stylebox_override("background", Widgets.surface(Color("445268"), 5))
-	buffered_bar.add_theme_stylebox_override("fill", Widgets.surface(Color("8998af"), 5))
+	var center := track_area.custom_minimum_size.y / 2
+	buffered_bar.offset_top = center - Widgets.style.timeline_height / 2.0
+	buffered_bar.offset_bottom = center + Widgets.style.timeline_height / 2.0
+	buffered_bar.theme_type_variation = &"BufferProgress"
 	track_area.add_child(buffered_bar)
 	slider = HSlider.new()
 	slider.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	slider.custom_minimum_size.y = 56
 	slider.step = 1000
-	var grabber := preload("res://assets/icons/material/timeline_grabber.svg")
-	for state in ["grabber", "grabber_highlight", "grabber_disabled"]:
-		slider.add_theme_icon_override(state, grabber)
+	slider.theme_type_variation = &"TimelineSlider"
 	slider.scrollable = false
 	slider.editable = false
 	slider.accessibility_name = "Seek to a time"
-	var track := Widgets.surface(Color.TRANSPARENT, 5)
-	track.content_margin_top = 5
-	track.content_margin_bottom = 5
-	slider.add_theme_stylebox_override("slider", track)
-	var fill := track.duplicate() as StyleBoxFlat
-	fill.bg_color = Color("6de3cf")
-	slider.add_theme_stylebox_override("grabber_area", fill)
-	slider.add_theme_stylebox_override("grabber_area_highlight", fill)
 	track_area.add_child(slider)
 	slider.drag_started.connect(func(): dragging = true)
 	slider.value_changed.connect(func(value: float):
