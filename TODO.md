@@ -39,7 +39,7 @@ Implementation does not mean a feature has been tested on every headset.
 - [x] Browse series by season and episode.
 - [x] Display watched indicators and saved playback progress supplied by Jellyfin.
 - [X] Show a Next up row for series. Automatic playback of the next episode already exists.
-- <del>[ ] Browse, create, and play playlists or a user-managed playback queue.</del>
+- [ ] Browse, <del>create</del>, and play playlists <del>or a user-managed playback queue</del>.
 
 ## Title details and watch history
 
