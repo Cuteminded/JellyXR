@@ -59,7 +59,7 @@ Implementation does not mean a feature has been tested on every headset.
 
 - [ ] Browse chapters and jump to a selected chapter.
 - [ ] Automatically hide playback controls after inactivity.
-- [ ] Download media for offline playback.
+- [ ] Download media for offline playback. (basic ui currently implemented, functionality pending for after steam release)
 - [x] Change playback quality during an active session.
 - [x] Play supported original video streams through Direct Play.
 - [x] Request server transcoding and play HLS streams.
